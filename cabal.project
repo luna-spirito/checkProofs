@@ -1,0 +1,7 @@
+packages: .
+
+-- Build the library shared and link executables to it dynamically: the
+-- checker session loads user tactics from the shared libHScheckProofs,
+-- and a dynamic binary shares that one copy instead of loading a second.
+shared: True
+executable-dynamic: True

@@ -16,7 +16,7 @@ data TacticN n = L (RewriteN n) | R (RewriteN n) | QED | Postulate
 -- @n@ is the name payload: 'Name' for user-facing DSL
 -- (so @Def \'id@ compiles only if @id@ is in scope),
 -- a decoded reference for checker internals
-data RewriteN n = Def n | Prop n | Inst n | Beta | Eta | DefRec n Integer
+data RewriteN n = Def n | Prop n | Inst n | Beta | Eta | DefRec n Integer | Custom n
 
 type Tactic  = TacticN Name
 type Rewrite = RewriteN Name

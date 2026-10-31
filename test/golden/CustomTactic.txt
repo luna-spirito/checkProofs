@@ -1,0 +1,16 @@
+ANALUZING FILE: examples/CustomTactic.hs
+
+
+============================================
+================== REPORT ==================
+Succsessfully proved: 2
+  betaChar
+  revBetaChar
+
+Failures proved: 1
+  failChar
+
+============================================
+
+
+===== The End: App/Main =====

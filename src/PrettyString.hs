@@ -51,6 +51,9 @@ instance Outputable (RewriteN NameRef) where
         text "DefRec"
           <+> doubleQuotes (text (show name))
           <+> parens (text "depth =" <+> integer depth)
+      Custom name ->
+        text "Custom"
+          <+> doubleQuotes (text (show name))
 
 
 instance Outputable (TacticN NameRef) where
