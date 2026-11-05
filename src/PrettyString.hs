@@ -13,9 +13,11 @@ import GHC.Utils.Outputable
       IsLine((<+>), text),
       nest,
       showSDocUnsafe,
+      withPprStyle,
+      defaultUserStyle,
       IsDoc(($$)) )
 
-import Data.List (intercalate, sort, sortOn)
+import Data.Maybe (isNothing)
 
 import AstInfo
 
@@ -32,26 +34,39 @@ instance Outputable Conversion where
 
 
 
+-- | Print without GHC unique suffixes on internal (local) names.
 prettyString :: (Outputable a) => a -> String
-prettyString = showSDocUnsafe . ppr
+prettyString = showSDocUnsafe . withPprStyle defaultUserStyle . ppr
 
--- type Report = ([Id], [(Id, String)])
--- Bool - with reasons or without
+-- | The report: one block per declaration, dependencies first, closed
+-- by the summary line.
 --
--- The names are sorted here: the original order comes from a topological sort
--- whose traversal order is not stable between runs (it depends on GHC uniques),
--- so only the sorted report is deterministic enough for golden tests.
-prettyStringReport :: Bool -> Report -> String
-prettyStringReport withReasons (succs, failsWithReasons) =
-  "\n============================================" ++
-  "\n================== REPORT ==================" ++
-  "\nSuccsessfully proved: " ++ prettyRes succs ++ "\n" ++
-  "\nFailures proved: "      ++ prettyRes fails ++ "\n" ++
-  (if withReasons
-    then "Reasons for failures:\n\n" ++ intercalate "\n" reasons ++ "\n"
-    else "\n")
-  ++ "============================================\n"
+-- > name args...
+-- >     first form
+-- >     ==> final form
+-- >     error: reason        (failed declarations only)
+--
+-- Multi-line ppr output is aligned under the label.
+prettyStringReport :: Report -> String
+prettyStringReport report = concatMap entry report ++ summary
   where
-    prettyRes [] = "0" ++ "\n  " ++ "<None>"
-    prettyRes xs = show (length xs) ++ "\n  " ++ intercalate "\n  " (sort (map prettyString xs))
-    (fails, reasons) = unzip (sortOn (prettyString . fst) failsWithReasons)
+    entry DeclReport{..} =
+      unwords (map prettyString (dr_name : dr_args)) ++ "\n"
+        ++ labeled 4 "" (prettyString dr_first)
+        ++ labeled 4 "==> " (prettyString dr_final)
+        ++ maybe "" (labeled 4 "error: ") dr_error
+
+    proved = length [ () | dr <- report, isNothing (dr_error dr) ]
+    failed = length report - proved
+    summary = "proved: " ++ show proved ++ ", failed: " ++ show failed ++ "\n"
+
+    -- every line of the string indented under the label: first line
+    -- right after it, the rest aligned to the label width; empty
+    -- lines stay empty
+    labeled indent label s =
+      let pad   = replicate (indent + length label) ' '
+          align l' = if null l' then "" else pad ++ l'
+      in  case lines s of
+            []     -> pad ++ "\n"
+            (l:ls) -> replicate indent ' ' ++ label ++ l ++ "\n"
+                        ++ concatMap ((++ "\n") . align) ls

@@ -1,44 +1,660 @@
 ANALUZING FILE: examples/ProofsApplicative.hs
 
-
-============================================
-================== REPORT ==================
-Succsessfully proved: 27
-  a0
-  a1
-  a2
-  a3
-  a4
-  ap0LawEither
-  ap0LawMaybe
-  ap1LawEither
-  ap1LawMaybe
-  ap2LawEither
-  ap2LawMaybe
-  ap3LawEither
-  ap3LawMaybe
-  ap4LawEither
-  ap4LawMaybe
-  app0LawArrow
-  app1Law
-  app2LawArrow
-  app3LawArrow
-  app4LawArrow
-  f1
-  f2
-  lemma0
-  lemma_JJ2J
-  lemma_JJ2J_eth
-  liftA_f1
-  liftA_f2
-
-Failures proved: 4
-  app0LawCmps
-  app2LawCmps
-  app3LawCmps
-  app4LawCmps
-
-============================================
-
-
-===== The End: App/Main =====
+f1 $dFunctor_a1ec7
+    fmap @f $dFunctor_a1ec7 @a @a (id @a)
+    ==> id @(f a)
+f2 $dFunctor_a1ebr g h
+    . @(f b)
+      @(f c)
+      @(f a)
+      (fmap @f $dFunctor_a1ebr @b @c g)
+      (fmap @f $dFunctor_a1ebr @a @b h)
+    ==> fmap @f $dFunctor_a1ebr @a @c (. @b @c @a g h)
+a0 $dApplicative_a1dbx g as
+    <*>
+      @f
+      $dApplicative_a1dbx
+      @a
+      @a
+      (pure @f $dApplicative_a1dbx @(a -> a) g)
+      as
+    ==> fmap @f ($p1Applicative @f $dApplicative_a1dbx) @a @a g as
+a1 $dApplicative_a1daq as
+    <*>
+      @f
+      $dApplicative_a1daq
+      @a
+      @a
+      (pure @f $dApplicative_a1daq @(a -> a) (id @a))
+      as
+    ==> as
+a2 $dApplicative_a1d9E gs a
+    <*>
+      @f $dApplicative_a1d9E @a @b gs (pure @f $dApplicative_a1d9E @a a)
+    ==> <*>
+          @f
+          $dApplicative_a1d9E
+          @(a -> b)
+          @b
+          (pure
+             @f
+             $dApplicative_a1d9E
+             @((a -> b) -> b)
+             (\ (v_B2 :: a -> b) -> $ @a @b v_B2 a))
+          gs
+a3 $dApplicative_a1d5L g a
+    <*>
+      @f
+      $dApplicative_a1d5L
+      @a
+      @b
+      (pure @f $dApplicative_a1d5L @(a -> b) g)
+      (pure @f $dApplicative_a1d5L @a a)
+    ==> pure @f $dApplicative_a1d5L @b (g a)
+a4 $dApplicative_a1cXE hs gs as
+    <*>
+      @f
+      $dApplicative_a1cXE
+      @a
+      @c
+      (<*>
+         @f
+         $dApplicative_a1cXE
+         @(a -> b)
+         @(a -> c)
+         (<*>
+            @f
+            $dApplicative_a1cXE
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            (pure
+               @f
+               $dApplicative_a1cXE
+               @((b -> c) -> (a -> b) -> a -> c)
+               (. @b @c @a))
+            hs)
+         gs)
+      as
+    ==> <*>
+          @f
+          $dApplicative_a1cXE
+          @b
+          @c
+          hs
+          (<*> @f $dApplicative_a1cXE @a @b gs as)
+app1Law $dApplicative_a1ecv as
+    <*>
+      @f
+      $dApplicative_a1ecv
+      @a
+      @a
+      (pure @f $dApplicative_a1ecv @(a -> a) (id @a))
+      as
+    ==> as
+liftA_f1 $dApplicative_a1daS as
+    liftA @f @a @a $dApplicative_a1daS (id @a) as
+    ==> as
+liftA_f2 $dApplicative_a1d6n g h as
+    . @(f b)
+      @(f c)
+      @(f a)
+      (liftA @f @b @c $dApplicative_a1d6n g)
+      (liftA @f @a @b $dApplicative_a1d6n h)
+      as
+    ==> liftA @f @a @c $dApplicative_a1d6n (. @b @c @a g h) as
+ap0LawMaybe g v
+    <*>
+      @Maybe
+      $fApplicativeMaybe
+      @a
+      @b
+      (pure @Maybe $fApplicativeMaybe @(a -> b) g)
+      v
+    ==> fmap @Maybe $fFunctorMaybe @a @b g v
+ap1LawMaybe v
+    <*>
+      @Maybe
+      $fApplicativeMaybe
+      @a
+      @a
+      (pure @Maybe $fApplicativeMaybe @(a -> a) (id @a))
+      v
+    ==> v
+lemma_JJ2J f x
+    <*> @Maybe $fApplicativeMaybe @a @b (Just @(a -> b) f) (Just @a x)
+    ==> Just @b (f x)
+ap2LawMaybe g x
+    <*>
+      @Maybe
+      $fApplicativeMaybe
+      @a
+      @b
+      (pure @Maybe $fApplicativeMaybe @(a -> b) g)
+      (pure @Maybe $fApplicativeMaybe @a x)
+    ==> pure @Maybe $fApplicativeMaybe @b (g x)
+ap3LawMaybe ds_d1eoJ x
+    <*>
+      @Maybe
+      $fApplicativeMaybe
+      @(a -> b)
+      @b
+      (pure
+         @Maybe
+         $fApplicativeMaybe
+         @((a -> b) -> b)
+         (\ (v_B2 :: a -> b) -> $ @a @b v_B2 x))
+      (Nothing @(a -> b))
+    ==> <*>
+          @Maybe
+          $fApplicativeMaybe
+          @a
+          @b
+          (Just @(a -> b) f)
+          (pure @Maybe $fApplicativeMaybe @a x)
+ap4LawMaybe ds_d1eoU gs zs
+    <*>
+      @Maybe
+      $fApplicativeMaybe
+      @a
+      @c
+      (<*>
+         @Maybe
+         $fApplicativeMaybe
+         @(a -> b)
+         @(a -> c)
+         (<*>
+            @Maybe
+            $fApplicativeMaybe
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            (pure
+               @Maybe
+               $fApplicativeMaybe
+               @((b -> c) -> (a -> b) -> a -> c)
+               (. @b @c @a))
+            (Nothing @(b -> c)))
+         gs)
+      zs
+    ==> <*>
+          @Maybe
+          $fApplicativeMaybe
+          @b
+          @c
+          (Just @(b -> c) f)
+          (<*>
+             @Maybe $fApplicativeMaybe @a @b (Just @(a -> b) g) (Just @a z))
+ap0LawEither g v
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @a
+      @b
+      (pure @(Either e) ($fApplicativeEither @e) @(a -> b) g)
+      v
+    ==> fmap @(Either e) ($fFunctorEither @e) @a @b g v
+ap1LawEither v
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @a
+      @a
+      (pure @(Either e) ($fApplicativeEither @e) @(a -> a) (id @a))
+      v
+    ==> v
+lemma_JJ2J_eth f x
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @a
+      @b
+      (Right @e @(a -> b) f)
+      (Right @e @a x)
+    ==> Right @e @b (f x)
+ap2LawEither g x
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @a
+      @b
+      (pure @(Either e) ($fApplicativeEither @e) @(a -> b) g)
+      (pure @(Either e) ($fApplicativeEither @e) @a x)
+    ==> pure @(Either e) ($fApplicativeEither @e) @b (g x)
+ap3LawEither ds_d1enJ x
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @(a -> b)
+      @b
+      (pure
+         @(Either e)
+         ($fApplicativeEither @e)
+         @((a -> b) -> b)
+         (\ (v_B2 :: a -> b) -> $ @a @b v_B2 x))
+      (Left @e @(a -> b) e)
+    ==> <*>
+          @(Either e)
+          ($fApplicativeEither @e)
+          @a
+          @b
+          (Right @e @(a -> b) f)
+          (pure @(Either e) ($fApplicativeEither @e) @a x)
+ap4LawEither ds_d1enZ gs zs
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @a
+      @c
+      (<*>
+         @(Either e)
+         ($fApplicativeEither @e)
+         @(a -> b)
+         @(a -> c)
+         (<*>
+            @(Either e)
+            ($fApplicativeEither @e)
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            (pure
+               @(Either e)
+               ($fApplicativeEither @e)
+               @((b -> c) -> (a -> b) -> a -> c)
+               (. @b @c @a))
+            (Left @e @(b -> c) e))
+         gs)
+      zs
+    ==> <*>
+          @(Either e)
+          ($fApplicativeEither @e)
+          @b
+          @c
+          (Right @e @(b -> c) f)
+          (<*>
+             @(Either e)
+             ($fApplicativeEither @e)
+             @a
+             @b
+             (Right @e @(a -> b) g)
+             (Right @e @a z))
+app0LawArrow g h
+    <*>
+      @((->) e)
+      ($fApplicativeFUN @e)
+      @a
+      @b
+      (pure @((->) e) ($fApplicativeFUN @e) @(a -> b) g)
+      h
+    ==> fmap @((->) e) ($fFunctorFUN @e) @a @b g h
+app2LawArrow g a
+    <*>
+      @((->) e)
+      ($fApplicativeFUN @e)
+      @a
+      @b
+      g
+      (pure @((->) e) ($fApplicativeFUN @e) @a a)
+    ==> <*>
+          @((->) e)
+          ($fApplicativeFUN @e)
+          @(a -> b)
+          @b
+          (pure
+             @((->) e)
+             ($fApplicativeFUN @e)
+             @((a -> b) -> b)
+             (\ (v_B2 :: a -> b) -> $ @a @b v_B2 a))
+          g
+app3LawArrow g a
+    <*>
+      @((->) e)
+      ($fApplicativeFUN @e)
+      @a
+      @b
+      (pure @((->) e) ($fApplicativeFUN @e) @(a -> b) g)
+      (pure @((->) e) ($fApplicativeFUN @e) @a a)
+    ==> pure @((->) e) ($fApplicativeFUN @e) @b (g a)
+app4LawArrow h g u
+    <*>
+      @((->) e)
+      ($fApplicativeFUN @e)
+      @a
+      @c
+      (<*>
+         @((->) e)
+         ($fApplicativeFUN @e)
+         @(a -> b)
+         @(a -> c)
+         (<*>
+            @((->) e)
+            ($fApplicativeFUN @e)
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            (pure
+               @((->) e)
+               ($fApplicativeFUN @e)
+               @((b -> c) -> (a -> b) -> a -> c)
+               (. @b @c @a))
+            h)
+         g)
+      u
+    ==> <*>
+          @((->) e)
+          ($fApplicativeFUN @e)
+          @b
+          @c
+          h
+          (<*> @((->) e) ($fApplicativeFUN @e) @a @b g u)
+app0LawCmps $dApplicative_a1dc6 $dApplicative_a1dc7 g ds_d1epM
+    <*>
+      @(Cmps f g)
+      ($fApplicativeCmps @f @g $dApplicative_a1dc6 $dApplicative_a1dc7)
+      @a
+      @b
+      (pure
+         @(Cmps f g)
+         ($fApplicativeCmps @f @g $dApplicative_a1dc6 $dApplicative_a1dc7)
+         @(a -> b)
+         g)
+      ds_d1epM
+    ==> fmap
+          @(Cmps f g)
+          ($fFunctorCmps
+             @f
+             @g
+             ($p1Applicative @f $dApplicative_a1dc6)
+             ($p1Applicative @g $dApplicative_a1dc7))
+          @a
+          @b
+          g
+          ds_d1epM
+    error: Rule `["a0"]`not fired.
+           Rule:
+           [PostlDef
+              id: a0
+              fid: <*>
+              rule: "my-rule-a0"
+                        forall (@(f_a1dbv :: Type -> Type))
+                               (@a_a1dbw)
+                               ($dApplicative_a1dbx :: Applicative f_a1dbv)
+                               (g_a1c2R :: a_a1dbw -> a_a1dbw)
+                               (as_a1c2S :: f_a1dbv a_a1dbw).
+                          <*> @f_a1dbv
+                              $dApplicative_a1dbx
+                              @a_a1dbw
+                              @a_a1dbw
+                              (pure @f_a1dbv $dApplicative_a1dbx @(a_a1dbw -> a_a1dbw) g_a1c2R)
+                              as_a1c2S
+                          = fmap
+                              @f_a1dbv
+                              ($p1Applicative @f_a1dbv $dApplicative_a1dbx)
+                              @a_a1dbw
+                              @a_a1dbw
+                              g_a1c2R
+                              as_a1c2S]
+           Expr:
+           <*>
+             @f_a1dc2
+             $dApplicative_a1dc6
+             @(g_a1dc3 (a_a1dc4 -> b_a1dc5))
+             @(g_a1dc3 a_a1dc4 -> g_a1dc3 b_a1dc5)
+             (pure
+                @f_a1dc2
+                $dApplicative_a1dc6
+                @(g_a1dc3 (a_a1dc4 -> b_a1dc5)
+                  -> g_a1dc3 a_a1dc4 -> g_a1dc3 b_a1dc5)
+                (<*> @g_a1dc3 $dApplicative_a1dc7 @a_a1dc4 @b_a1dc5))
+             (pure
+                @f_a1dc2
+                $dApplicative_a1dc6
+                @(g_a1dc3 (a_a1dc4 -> b_a1dc5))
+                (pure @g_a1dc3 $dApplicative_a1dc7 @(a_a1dc4 -> b_a1dc5) g_a1c47))
+app2LawCmps $dApplicative_a1dh8 $dApplicative_a1dh9 ds_d1eq3 a
+    <*>
+      @(Cmps f g)
+      ($fApplicativeCmps @f @g $dApplicative_a1dh8 $dApplicative_a1dh9)
+      @a
+      @b
+      ds_d1eq3
+      (pure
+         @(Cmps f g)
+         ($fApplicativeCmps @f @g $dApplicative_a1dh8 $dApplicative_a1dh9)
+         @a
+         a)
+    ==> <*>
+          @(Cmps f g)
+          ($fApplicativeCmps @f @g $dApplicative_a1dh8 $dApplicative_a1dh9)
+          @(a -> b)
+          @b
+          (pure
+             @(Cmps f g)
+             ($fApplicativeCmps @f @g $dApplicative_a1dh8 $dApplicative_a1dh9)
+             @((a -> b) -> b)
+             (\ (v_B2 :: a -> b) -> $ @a @b v_B2 a))
+          ds_d1eq3
+    error: Rule `["a0"]`not fired.
+           Rule:
+           [PostlDef
+              id: a0
+              fid: <*>
+              rule: "my-rule-a0"
+                        forall (@(f_a1dbv :: Type -> Type))
+                               (@a_a1dbw)
+                               ($dApplicative_a1dbx :: Applicative f_a1dbv)
+                               (g_a1c2R :: a_a1dbw -> a_a1dbw)
+                               (as_a1c2S :: f_a1dbv a_a1dbw).
+                          <*> @f_a1dbv
+                              $dApplicative_a1dbx
+                              @a_a1dbw
+                              @a_a1dbw
+                              (pure @f_a1dbv $dApplicative_a1dbx @(a_a1dbw -> a_a1dbw) g_a1c2R)
+                              as_a1c2S
+                          = fmap
+                              @f_a1dbv
+                              ($p1Applicative @f_a1dbv $dApplicative_a1dbx)
+                              @a_a1dbw
+                              @a_a1dbw
+                              g_a1c2R
+                              as_a1c2S]
+           Expr:
+           <*>
+             @f_a1dh4
+             $dApplicative_a1dh8
+             @(g_a1dh5 (a_a1dh6 -> b_a1dh7))
+             @(g_a1dh5 a_a1dh6 -> g_a1dh5 b_a1dh7)
+             (pure
+                @f_a1dh4
+                $dApplicative_a1dh8
+                @(g_a1dh5 (a_a1dh6 -> b_a1dh7)
+                  -> g_a1dh5 a_a1dh6 -> g_a1dh5 b_a1dh7)
+                (<*> @g_a1dh5 $dApplicative_a1dh9 @a_a1dh6 @b_a1dh7))
+             ds_d1eq3
+app3LawCmps $dApplicative_a1dt9 $dApplicative_a1dta g a
+    <*>
+      @(Cmps f g)
+      ($fApplicativeCmps @f @g $dApplicative_a1dt9 $dApplicative_a1dta)
+      @a
+      @b
+      (pure
+         @(Cmps f g)
+         ($fApplicativeCmps @f @g $dApplicative_a1dt9 $dApplicative_a1dta)
+         @(a -> b)
+         g)
+      (pure
+         @(Cmps f g)
+         ($fApplicativeCmps @f @g $dApplicative_a1dt9 $dApplicative_a1dta)
+         @a
+         a)
+    ==> pure
+          @(Cmps f g)
+          ($fApplicativeCmps @f @g $dApplicative_a1dt9 $dApplicative_a1dta)
+          @b
+          (g a)
+    error: Rule `["a0"]`not fired.
+           Rule:
+           [PostlDef
+              id: a0
+              fid: <*>
+              rule: "my-rule-a0"
+                        forall (@(f_a1dbv :: Type -> Type))
+                               (@a_a1dbw)
+                               ($dApplicative_a1dbx :: Applicative f_a1dbv)
+                               (g_a1c2R :: a_a1dbw -> a_a1dbw)
+                               (as_a1c2S :: f_a1dbv a_a1dbw).
+                          <*> @f_a1dbv
+                              $dApplicative_a1dbx
+                              @a_a1dbw
+                              @a_a1dbw
+                              (pure @f_a1dbv $dApplicative_a1dbx @(a_a1dbw -> a_a1dbw) g_a1c2R)
+                              as_a1c2S
+                          = fmap
+                              @f_a1dbv
+                              ($p1Applicative @f_a1dbv $dApplicative_a1dbx)
+                              @a_a1dbw
+                              @a_a1dbw
+                              g_a1c2R
+                              as_a1c2S]
+           Expr:
+           fmap
+             @f_a1dt5
+             ($p1Applicative @f_a1dt5 $dApplicative_a1dt9)
+             @(g_a1dt6 (a_a1dt7 -> b_a1dt8))
+             @(g_a1dt6 a_a1dt7 -> g_a1dt6 b_a1dt8)
+             (<*> @g_a1dt6 $dApplicative_a1dta @a_a1dt7 @b_a1dt8)
+             (pure
+                @f_a1dt5
+                $dApplicative_a1dt9
+                @(g_a1dt6 (a_a1dt7 -> b_a1dt8))
+                (pure @g_a1dt6 $dApplicative_a1dta @(a_a1dt7 -> b_a1dt8) g_a1c4h))
+lemma0 $dApplicative_a1cYy hs gs as
+    . @(f (a -> b) -> f (a -> c))
+      @(f (a -> b) -> f a -> f c)
+      @(f (b -> c))
+      (. @(f (a -> c))
+         @(f a -> f c)
+         @(f (a -> b))
+         (<*> @f $dApplicative_a1cYy @a @c))
+      (. @(f ((a -> b) -> a -> c))
+         @(f (a -> b) -> f (a -> c))
+         @(f (b -> c))
+         (<*> @f $dApplicative_a1cYy @(a -> b) @(a -> c))
+         (<*>
+            @f
+            $dApplicative_a1cYy
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            (pure
+               @f
+               $dApplicative_a1cYy
+               @((b -> c) -> (a -> b) -> a -> c)
+               (. @b @c @a))))
+      hs
+      gs
+      as
+    ==> . @((f (a -> b) -> f a -> f b) -> f (a -> b) -> f a -> f c)
+          @(f (a -> b) -> f a -> f c)
+          @(f (b -> c))
+          (\ (v_B2
+                :: (f (a -> b) -> f a -> f b) -> f (a -> b) -> f a -> f c) ->
+             $ @(f (a -> b) -> f a -> f b)
+               @(f (a -> b) -> f a -> f c)
+               v_B2
+               (<*> @f $dApplicative_a1cYy @a @b))
+          (. @((f a -> f b) -> f a -> f c)
+             @((f (a -> b) -> f a -> f b) -> f (a -> b) -> f a -> f c)
+             @(f (b -> c))
+             (. @(f a -> f b) @(f a -> f c) @(f (a -> b)))
+             (. @(f b -> f c)
+                @((f a -> f b) -> f a -> f c)
+                @(f (b -> c))
+                (. @(f b) @(f c) @(f a))
+                (<*> @f $dApplicative_a1cYy @b @c)))
+          hs
+          gs
+          as
+app4LawCmps $dApplicative_a1dy0 $dApplicative_a1dy1 ds_d1eqF ds_d1eqG ds_d1eqH
+    <*>
+      @(Cmps f g)
+      ($fApplicativeCmps @f @g $dApplicative_a1dy0 $dApplicative_a1dy1)
+      @a
+      @c
+      (<*>
+         @(Cmps f g)
+         ($fApplicativeCmps @f @g $dApplicative_a1dy0 $dApplicative_a1dy1)
+         @(a -> b)
+         @(a -> c)
+         (<*>
+            @(Cmps f g)
+            ($fApplicativeCmps @f @g $dApplicative_a1dy0 $dApplicative_a1dy1)
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            (pure
+               @(Cmps f g)
+               ($fApplicativeCmps @f @g $dApplicative_a1dy0 $dApplicative_a1dy1)
+               @((b -> c) -> (a -> b) -> a -> c)
+               (. @b @c @a))
+            ds_d1eqF)
+         ds_d1eqG)
+      ds_d1eqH
+    ==> <*>
+          @(Cmps f g)
+          ($fApplicativeCmps @f @g $dApplicative_a1dy0 $dApplicative_a1dy1)
+          @b
+          @c
+          ds_d1eqF
+          (<*>
+             @(Cmps f g)
+             ($fApplicativeCmps @f @g $dApplicative_a1dy0 $dApplicative_a1dy1)
+             @a
+             @b
+             ds_d1eqG
+             ds_d1eqH)
+    error: Rule `["a0"]`not fired.
+           Rule:
+           [PostlDef
+              id: a0
+              fid: <*>
+              rule: "my-rule-a0"
+                        forall (@(f_a1dbv :: Type -> Type))
+                               (@a_a1dbw)
+                               ($dApplicative_a1dbx :: Applicative f_a1dbv)
+                               (g_a1c2R :: a_a1dbw -> a_a1dbw)
+                               (as_a1c2S :: f_a1dbv a_a1dbw).
+                          <*> @f_a1dbv
+                              $dApplicative_a1dbx
+                              @a_a1dbw
+                              @a_a1dbw
+                              (pure @f_a1dbv $dApplicative_a1dbx @(a_a1dbw -> a_a1dbw) g_a1c2R)
+                              as_a1c2S
+                          = fmap
+                              @f_a1dbv
+                              ($p1Applicative @f_a1dbv $dApplicative_a1dbx)
+                              @a_a1dbw
+                              @a_a1dbw
+                              g_a1c2R
+                              as_a1c2S]
+           Expr:
+           fmap
+             @f_a1dxV
+             ($p1Applicative @f_a1dxV $dApplicative_a1dy0)
+             @(g_a1dxW
+                 ((b_a1dxX -> c_a1dxY)
+                  -> (a_a1dxZ -> b_a1dxX) -> a_a1dxZ -> c_a1dxY))
+             @(g_a1dxW (b_a1dxX -> c_a1dxY)
+               -> g_a1dxW ((a_a1dxZ -> b_a1dxX) -> a_a1dxZ -> c_a1dxY))
+             (<*>
+                @g_a1dxW
+                $dApplicative_a1dy1
+                @(b_a1dxX -> c_a1dxY)
+                @((a_a1dxZ -> b_a1dxX) -> a_a1dxZ -> c_a1dxY))
+             (pure
+                @f_a1dxV
+                $dApplicative_a1dy0
+                @(g_a1dxW
+                    ((b_a1dxX -> c_a1dxY)
+                     -> (a_a1dxZ -> b_a1dxX) -> a_a1dxZ -> c_a1dxY))
+                (pure
+                   @g_a1dxW
+                   $dApplicative_a1dy1
+                   @((b_a1dxX -> c_a1dxY)
+                     -> (a_a1dxZ -> b_a1dxX) -> a_a1dxZ -> c_a1dxY)
+                   (. @b_a1dxX @c_a1dxY @a_a1dxZ)))
+proved: 27, failed: 4

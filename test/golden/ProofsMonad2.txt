@@ -1,38 +1,166 @@
 ANALUZING FILE: examples/ProofsMonad2.hs
 
-
-============================================
-================== REPORT ==================
-Succsessfully proved: 24
-  composeAssoc
-  composeLeftNeutral
-  composeRightNeutral
-  f1
-  f2
-  fAss
-  fLN
-  fLR
-  fish1
-  fish2
-  fish3
-  fishFREE
-  joinFREE
-  m1'
-  m1''
-  m2'
-  m2''
-  m3'
-  m3''
-  mjfr1
-  mjfr2
-  mjfr3
-  mjfr3Short
-  returnFREE
-
-Failures proved: 0
-  <None>
-
-============================================
-
-
-===== The End: App/Main =====
+mjfr1 $dAltMonad_a1ZPZ
+    . @(m (m a))
+      @(m a)
+      @(m a)
+      (joi @m $dAltMonad_a1ZPZ @a)
+      (ret @m $dAltMonad_a1ZPZ @(m a))
+    ==> id @(m a)
+mjfr2 $dAltMonad_a1ZN0
+    . @(m (m a))
+      @(m a)
+      @(m a)
+      (joi @m $dAltMonad_a1ZN0 @a)
+      (fmap
+         @m
+         ($p1AltMonad @m $dAltMonad_a1ZN0)
+         @a
+         @(m a)
+         (ret @m $dAltMonad_a1ZN0 @a))
+    ==> id @(m a)
+mjfr3 $dAltMonad_a1ZMi
+    . @(m (m a))
+      @(m a)
+      @(m (m (m a)))
+      (joi @m $dAltMonad_a1ZMi @a)
+      (fmap
+         @m
+         ($p1AltMonad @m $dAltMonad_a1ZMi)
+         @(m (m a))
+         @(m a)
+         (joi @m $dAltMonad_a1ZMi @a))
+    ==> . @(m (m a))
+          @(m a)
+          @(m (m (m a)))
+          (joi @m $dAltMonad_a1ZMi @a)
+          (joi @m $dAltMonad_a1ZMi @(m a))
+mjfr3Short $dAltMonad_a1Zr3
+    fmap
+      @m
+      ($p1AltMonad @m $dAltMonad_a1Zr3)
+      @(m (m a))
+      @(m a)
+      (joi @m $dAltMonad_a1Zr3 @a)
+    ==> joi @m $dAltMonad_a1Zr3 @(m a)
+f1 $dFunctor_a1ZqF
+    fmap @m $dFunctor_a1ZqF @b @b (id @b)
+    ==> id @(m b)
+f2 $dFunctor_a1ZpZ f g
+    fmap @f $dFunctor_a1ZpZ @a @c (. @b @c @a f g)
+    ==> . @(f b)
+          @(f c)
+          @(f a)
+          (fmap @f $dFunctor_a1ZpZ @b @c f)
+          (fmap @f $dFunctor_a1ZpZ @a @b g)
+returnFREE $dFunctor_a1Zp2 r f
+    . @(m a) @(m b) @a (fmap @m $dFunctor_a1Zp2 @a @b f) (r @a)
+    ==> . @b @(m b) @a (r @b) f
+joinFREE $dFunctor_a1Zoj j f
+    . @(m (m b))
+      @(m b)
+      @(m (m a))
+      (j @b)
+      (fmap
+         @m $dFunctor_a1Zoj @(m a) @(m b) (fmap @m $dFunctor_a1Zoj @a @b f))
+    ==> . @(m a) @(m b) @(m (m a)) (fmap @m $dFunctor_a1Zoj @a @b f) (j @a)
+m2' $dAltMonad_a1ZNy m
+    bind @m @a @a $dAltMonad_a1ZNy m (ret @m $dAltMonad_a1ZNy @a)
+    ==> m
+fLN $dMonadFish_a1ZlY k
+    >==> @m $dMonadFish_a1ZlY @b @b @c (retu @m $dMonadFish_a1ZlY @b) k
+    ==> k
+fLR $dMonadFish_a1ZkG k
+    >==> @m $dMonadFish_a1ZkG @a @c @c k (retu @m $dMonadFish_a1ZkG @c)
+    ==> k
+fAss $dMonadFish_a1Zgd u v w
+    >==>
+      @m
+      $dMonadFish_a1Zgd
+      @a
+      @c
+      @d
+      (>==> @m $dMonadFish_a1Zgd @a @b @c u v)
+      w
+    ==> >==>
+          @m
+          $dMonadFish_a1Zgd
+          @a
+          @b
+          @d
+          u
+          (>==> @m $dMonadFish_a1Zgd @b @c @d v w)
+fishFREE $dMonadFish_a1ZeB k1 k2
+    . @(m b)
+      @(m c)
+      @a
+      (>==> @m $dMonadFish_a1ZeB @(m b) @b @c (id @(m b)) k2)
+      k1
+    ==> >==> @m $dMonadFish_a1ZeB @a @b @c k1 k2
+m1'' $dMonadFish_a1Zmq a k
+    >>== @m @a @b $dMonadFish_a1Zmq (retu @m $dMonadFish_a1Zmq @a a) k
+    ==> k a
+m2'' $dMonadFish_a1Zl7 m
+    >>== @m @a @a $dMonadFish_a1Zl7 m (retu @m $dMonadFish_a1Zl7 @a)
+    ==> m
+m3'' $dMonadFish_a1ZgY m k1 k2
+    >>==
+      @m
+      @b
+      @c
+      $dMonadFish_a1ZgY
+      (>>== @m @a @b $dMonadFish_a1ZgY m k1)
+      k2
+    ==> >>==
+          @m
+          @a
+          @c
+          $dMonadFish_a1ZgY
+          m
+          (\ (x :: a) -> >>== @m @b @c $dMonadFish_a1ZgY (k1 x) k2)
+composeAssoc f g h
+    . @c @d @a f (. @b @c @a g h)
+    ==> . @b @d @a (. @c @d @b f g) h
+m1' $dAltMonad_a1ZQt k a
+    bind @m @a @b $dAltMonad_a1ZQt (ret @m $dAltMonad_a1ZQt @a a) k
+    ==> k a
+m3' $dAltMonad_a1Zrx m v w
+    bind
+      @m @b @c $dAltMonad_a1Zrx (bind @m @a @b $dAltMonad_a1Zrx m v) w
+    ==> bind
+          @m
+          @a
+          @c
+          $dAltMonad_a1Zrx
+          m
+          (\ (x :: a) -> bind @m @b @c $dAltMonad_a1Zrx (v x) w)
+fish3 $dAltMonad_a1ZC6 u v w
+    >=>..
+      @m
+      @a
+      @c
+      @d
+      $dAltMonad_a1ZC6
+      (>=>.. @m @a @b @c $dAltMonad_a1ZC6 u v)
+      w
+    ==> >=>..
+          @m
+          @a
+          @b
+          @d
+          $dAltMonad_a1ZC6
+          u
+          (>=>.. @m @b @c @d $dAltMonad_a1ZC6 v w)
+composeLeftNeutral f
+    . @b @b @a (id @b) f
+    ==> f
+fish1 $dAltMonad_a1ZTm k
+    >=>.. @m @a @a @b $dAltMonad_a1ZTm (ret @m $dAltMonad_a1ZTm @a) k
+    ==> k
+fish2 $dAltMonad_a1ZOu k
+    >=>.. @m @a @b @b $dAltMonad_a1ZOu k (ret @m $dAltMonad_a1ZOu @b)
+    ==> k
+composeRightNeutral f
+    . @a @b @a f (id @a)
+    ==> f
+proved: 24, failed: 0

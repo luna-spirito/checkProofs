@@ -1,20 +1,69 @@
 ANALUZING FILE: examples/MyMonadArrow.hs
 
-
-============================================
-================== REPORT ==================
-Succsessfully proved: 6
-  monad1LawArrow
-  monad1LawEither
-  monad2LawArrow
-  monad2LawEither
-  monad3LawArrow
-  monad3LawEither
-
-Failures proved: 0
-  <None>
-
-============================================
-
-
-===== The End: App/Main =====
+monad1LawArrow a k
+    >>=
+      @((->) c)
+      ($fMonadFUN @c)
+      @a
+      @b
+      (return @((->) c) ($fMonadFUN @c) @a a)
+      k
+    ==> k a
+monad2LawArrow f
+    >>=
+      @((->) a)
+      ($fMonadFUN @a)
+      @c
+      @c
+      f
+      (return @((->) a) ($fMonadFUN @a) @c)
+    ==> f
+monad3LawArrow f k k'
+    >>=
+      @((->) d)
+      ($fMonadFUN @d)
+      @a
+      @c
+      f
+      (\ (x :: a) -> >>= @((->) d) ($fMonadFUN @d) @b @c (k x) k')
+    ==> >>=
+          @((->) d)
+          ($fMonadFUN @d)
+          @b
+          @c
+          (>>= @((->) d) ($fMonadFUN @d) @a @b f k)
+          k'
+monad1LawEither a k
+    >>=
+      @(Either e)
+      ($fMonadEither @e)
+      @a
+      @b
+      (return @(Either e) ($fMonadEither @e) @a a)
+      k
+    ==> k a
+monad2LawEither ds_dYVB
+    >>=
+      @(Either e)
+      ($fMonadEither @e)
+      @b
+      @b
+      (Left @e @b e)
+      (return @(Either e) ($fMonadEither @e) @b)
+    ==> Right @e @b a
+monad3LawEither ds_dYVt k k'
+    >>=
+      @(Either e)
+      ($fMonadEither @e)
+      @a
+      @c
+      (Left @e @a e)
+      (\ (x :: a) -> >>= @(Either e) ($fMonadEither @e) @b @c (k x) k')
+    ==> >>=
+          @(Either e)
+          ($fMonadEither @e)
+          @b
+          @c
+          (>>= @(Either e) ($fMonadEither @e) @a @b (Right @e @a a) k)
+          k'
+proved: 6, failed: 0

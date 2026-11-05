@@ -127,7 +127,7 @@ checkProofsResult filePath = do
     (report, theorems) <- liftIO $ analyzeModuleSt astState'
 
     logMsg' "\n===== The End: App/Main ====="
-    return (analyzing_file_str ++ "\n" ++ report ++ "\n" ++ "\n===== The End: App/Main =====\n", theorems)
+    return (analyzing_file_str ++ "\n" ++ report, theorems)
 
 
 -- | @-package checkProofs@ for the checker session.
@@ -338,15 +338,18 @@ collectConvrs (f_id, f_body) = case map getConvrs pairs_skip_lhe_qed of
 
 
 ---- UTILS
--- | Helper function to create pretty fails report
-createFail :: CheckerST -> String -> (Id, String)
-createFail CheckerST{..} reason = (,) d_id $
-    "Fail in decl: " ++ str_decl_id ++ " in conversion number: " ++ show st_cnvrs_count ++
-    "\nReason:\n" ++ reason ++ "\n"
+-- | Arguments of a definition: the leading value-lambda binders of
+-- its body (type-lambda binders are skipped).
+declArgs :: [FuncDef] -> Id -> [Id]
+declArgs funcdefs decl_id =
+  case find ((== decl_id) . fst) funcdefs of
+    Just (_, body) -> leadingLams body
+    Nothing        -> []
   where
-    (d_id, str_decl_id) = case st_declconvr_id of
-      Just d  -> (d, getStrById d)
-      Nothing -> error "Have failure but no st_declconvr_id"
+    leadingLams (Lam b e)
+      | isTyVar b = leadingLams e
+      | otherwise = b : leadingLams e
+    leadingLams _ = []
 
 -- | Is the annotation exactly the marker value from the \"Tactic\"
 -- module (e.g. @T.qed@)? Markers are structural: the checker
@@ -394,18 +397,32 @@ analyzeModuleSt checkerST =
     -- flush the log accumulated in the state (oldest first), with the
     -- full report as the closing line
     let final_st = if null result then checkerST else snd (last result)
+        report   = toReport result
     liftIO $ appendFile logPath $
       unlines (reverse (st_log final_st)) ++
-      prettyStringReport True (toReport result)
-    return ( prettyStringReport False $ toReport result
+      prettyStringReport report
+    return ( prettyStringReport report
            , [ (rid, thm) | (Right (rid, thms), _) <- result, thm <- thms ] )
 
   where
     runChecker x = runStateT (runExceptT (analyzeDeclCnvrs x))
-    toReport     = foldr resToReport ([], [])
-    resToReport (res, st) (succs, fails) = case res of
-      Left reason           -> (succs          , createFail st reason : fails)
-      Right (res_id, _thms) -> (res_id : succs,                        fails)
+    -- one entry per processed declaration, in processing (dependency)
+    -- order; the state records which declaration the result is about
+    toReport = map toEntry
+    toEntry (res, st) = DeclReport
+      { dr_name  = decl_id,
+        dr_args  = declArgs (st_funcdefs (st_kernel st)) decl_id,
+        dr_first = cn_lhs (head cnvrs),
+        dr_final = cn_rhs (last cnvrs),
+        dr_error = either Just (const Nothing) res
+      }
+      where
+        decl_id = case st_declconvr_id st of
+          Just d  -> d
+          Nothing -> error "Have report entry but no st_declconvr_id"
+        cnvrs = case find ((== decl_id) . fst) (st_declconvrs st) of
+          Just (_, cs) -> cs
+          Nothing      -> error "Have report entry but no st_declconvrs"
 
     analyzeDeclCnvrs :: DeclConversions -> CheckerM (Id, [Theorem])
     analyzeDeclCnvrs (decl_id, cnvrs) =

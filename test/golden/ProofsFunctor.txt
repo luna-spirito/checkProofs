@@ -1,31 +1,145 @@
 ANALUZING FILE: examples/ProofsFunctor.hs
 
-
-============================================
-================== REPORT ==================
-Succsessfully proved: 17
-  f1
-  f2
-  f2fromf1
-  fmapFREE
-  functor1LawArrow
-  functor1LawCmps
-  functor1LawEither
-  functor1LawList
-  functor1LawMaybe
-  functor1LawPair
-  functor2LawArrow
-  functor2LawCmps
-  functor2LawEither
-  functor2LawList
-  functor2LawMaybe
-  functor2LawPair
-  functor2LawState
-
-Failures proved: 1
-  functor1LawState
-
-============================================
-
-
-===== The End: App/Main =====
+f1 $dFunctor_a1ALA
+    fmap @f $dFunctor_a1ALA @a @a (id @a)
+    ==> id @(f a)
+f2 $dFunctor_a1AGL g h
+    . @(f b)
+      @(f c)
+      @(f a)
+      (fmap @f $dFunctor_a1AGL @b @c g)
+      (fmap @f $dFunctor_a1AGL @a @b h)
+    ==> fmap @f $dFunctor_a1AGL @a @c (. @b @c @a g h)
+fmapFREE $dFunctor_a1AFW fm g h
+    . @(f b)
+      @(f c)
+      @(f a)
+      (fmap @f $dFunctor_a1AFW @b @c g)
+      (fm @a @b h)
+    ==> . @(f c)
+          @(f c)
+          @(f a)
+          (fm @c @c (id @c))
+          (fmap @f $dFunctor_a1AFW @a @c (. @b @c @a g h))
+f2fromf1 $dFunctor_a1AM0 g h
+    . @(f b)
+      @(f c)
+      @(f a)
+      (fmap @f $dFunctor_a1AM0 @b @c g)
+      (fmap @f $dFunctor_a1AM0 @a @b h)
+    ==> fmap @f $dFunctor_a1AM0 @a @c (. @b @c @a g h)
+functor1LawMaybe ds_d1AWo
+    fmap @Maybe $fFunctorMaybe @a @a (id @a) (Nothing @a)
+    ==> Just @a a
+functor2LawMaybe g h ds_d1AWg
+    . @(Maybe b)
+      @(Maybe c)
+      @(Maybe a)
+      (fmap @Maybe $fFunctorMaybe @b @c g)
+      (fmap @Maybe $fFunctorMaybe @a @b h)
+      (Nothing @a)
+    ==> fmap @Maybe $fFunctorMaybe @a @c (. @b @c @a g h) (Just @a a)
+functor1LawList ds_d1AW5
+    fmap @[] $fFunctorList @a @a (id @a) ([] @a)
+    ==> : @a x xs
+functor2LawList g h ds_d1AVM
+    . @[b]
+      @[c]
+      @[a]
+      (fmap @[] $fFunctorList @b @c g)
+      (fmap @[] $fFunctorList @a @b h)
+      ([] @a)
+    ==> fmap @[] $fFunctorList @a @c (. @b @c @a g h) (: @a x xs)
+functor1LawEither ds_d1AVF
+    fmap @(Either e) ($fFunctorEither @e) @a @a (id @a) (Left @e @a e)
+    ==> Right @e @a a
+functor2LawEither g h ds_d1AVs
+    . @(Either e b)
+      @(Either e c)
+      @(Either e a)
+      (fmap @(Either e) ($fFunctorEither @e) @b @c g)
+      (fmap @(Either e) ($fFunctorEither @e) @a @b h)
+      (Left @e @a e)
+    ==> fmap
+          @(Either e)
+          ($fFunctorEither @e)
+          @a
+          @c
+          (. @b @c @a g h)
+          (Right @e @a a)
+functor1LawPair ds_d1AVr
+    fmap @((,) s) ($fFunctorTuple2 @s) @a @a (id @a) (s, a)
+    ==> (s, a)
+functor2LawPair g h ds_d1AVq
+    . @(s, b)
+      @(s, c)
+      @(s, a)
+      (fmap @((,) s) ($fFunctorTuple2 @s) @b @c g)
+      (fmap @((,) s) ($fFunctorTuple2 @s) @a @b h)
+      (s, a)
+    ==> fmap @((,) s) ($fFunctorTuple2 @s) @a @c (. @b @c @a g h) (s, a)
+functor1LawArrow f
+    fmap @((->) e) ($fFunctorFUN @e) @a @a (id @a) f
+    ==> f
+functor2LawArrow g h f
+    . @(e -> b)
+      @(e -> c)
+      @(e -> a)
+      (fmap @((->) e) ($fFunctorFUN @e) @b @c g)
+      (fmap @((->) e) ($fFunctorFUN @e) @a @b h)
+      f
+    ==> fmap @((->) e) ($fFunctorFUN @e) @a @c (. @b @c @a g h) f
+functor1LawCmps $dFunctor_a1AO4 $dFunctor_a1AO5 ds_d1AWN
+    fmap
+      @(Cmps f g)
+      ($fFunctorCmps @f @g $dFunctor_a1AO4 $dFunctor_a1AO5)
+      @b
+      @b
+      (id @b)
+      ds_d1AWN
+    ==> ds_d1AWN
+functor2LawCmps $dFunctor_a1AHu $dFunctor_a1AHv h1 h2 ds_d1AWx
+    . @(Cmps f g b)
+      @(Cmps f g c)
+      @(Cmps f g a)
+      (fmap
+         @(Cmps f g)
+         ($fFunctorCmps @f @g $dFunctor_a1AHu $dFunctor_a1AHv)
+         @b
+         @c
+         h1)
+      (fmap
+         @(Cmps f g)
+         ($fFunctorCmps @f @g $dFunctor_a1AHu $dFunctor_a1AHv)
+         @a
+         @b
+         h2)
+      ds_d1AWx
+    ==> fmap
+          @(Cmps f g)
+          ($fFunctorCmps @f @g $dFunctor_a1AHu $dFunctor_a1AHv)
+          @a
+          @c
+          (. @b @c @a h1 h2)
+          ds_d1AWx
+functor1LawState ds_d1AVe
+    fmap @(State s) ($fFunctorState @s) @b @b (id @b) ds_d1AVe
+    ==> ds_d1AVe
+    error: Applied expression not a function call!
+           Got: case (ds_d1AVe
+                 `cast` (N:State <s_a1Akh>_R <b_a1Aki>_R
+                         :: State s_a1Akh b_a1Aki ~R# (s_a1Akh -> (s_a1Akh, b_a1Aki))))
+                  s_a1A54
+           of
+           { (s'_a1A55, a_a1A56) ->
+           (s'_a1A55, id @b_a1Aki a_a1A56)
+           }
+functor2LawState g h f
+    . @(e -> b)
+      @(e -> c)
+      @(e -> a)
+      (fmap @((->) e) ($fFunctorFUN @e) @b @c g)
+      (fmap @((->) e) ($fFunctorFUN @e) @a @b h)
+      f
+    ==> fmap @((->) e) ($fFunctorFUN @e) @a @c (. @b @c @a g h) f
+proved: 17, failed: 1

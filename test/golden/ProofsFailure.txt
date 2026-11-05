@@ -1,17 +1,68 @@
 ANALUZING FILE: examples/ProofsFailure.hs
 
+monad2LawArrow_wrongDef f
+    >>=
+      @((->) a)
+      ($fMonadFUN @a)
+      @a
+      @a
+      f
+      (return @((->) a) ($fMonadFUN @a) @a)
+    ==> f
+    error: Error. Not equal.
 
-============================================
-================== REPORT ==================
-Succsessfully proved: 2
-  composeLeftNeutral
-  mjfr2
+           Expected: \ (r_a1opU :: a_a1owU) ->
+             myConst @a_a1owU @a_a1owU (f_a1opS r_a1opU) r_a1opU
 
-Failures proved: 2
-  fish2_skipStep
-  monad2LawArrow_wrongDef
+               Got: \ (r_a1opT :: a_a1owU) ->
+             const @a_a1owU @a_a1owU (f_a1opS r_a1opT) r_a1opT
+mjfr2 $dAltMonad_a1ouJ
+    . @(m (m a))
+      @(m a)
+      @(m a)
+      (joi @m $dAltMonad_a1ouJ @a)
+      (fmap
+         @m
+         ($p1AltMonad @m $dAltMonad_a1ouJ)
+         @a
+         @(m a)
+         (ret @m $dAltMonad_a1ouJ @a))
+    ==> id @(m a)
+composeLeftNeutral f
+    . @b @b @a (id @b) f
+    ==> f
+fish2_skipStep $dAltMonad_a1ovK k
+    >=>.. @m @a @b @b $dAltMonad_a1ovK k (ret @m $dAltMonad_a1ovK @b)
+    ==> k
+    error: Error. Not equal.
 
-============================================
+           Expected: . @(m_a1ovH b_a1ovJ)
+             @(m_a1ovH b_a1ovJ)
+             @a_a1ovI
+             (. @(m_a1ovH (m_a1ovH b_a1ovJ))
+                @(m_a1ovH b_a1ovJ)
+                @(m_a1ovH b_a1ovJ)
+                (joi @m_a1ovH $dAltMonad_a1ovK @b_a1ovJ)
+                (fmap
+                   @m_a1ovH
+                   ($p1AltMonad @m_a1ovH $dAltMonad_a1ovK)
+                   @b_a1ovJ
+                   @(m_a1ovH b_a1ovJ)
+                   (ret @m_a1ovH $dAltMonad_a1ovK @b_a1ovJ)))
+             k_a1opZ
 
-
-===== The End: App/Main =====
+               Got: . @(m_a1ovH (m_a1ovH b_a1ovJ))
+             @(m_a1ovH b_a1ovJ)
+             @a_a1ovI
+             (joi @m_a1ovH $dAltMonad_a1ovK @b_a1ovJ)
+             (. @(m_a1ovH b_a1ovJ)
+                @(m_a1ovH (m_a1ovH b_a1ovJ))
+                @a_a1ovI
+                (fmap
+                   @m_a1ovH
+                   ($p1AltMonad @m_a1ovH $dAltMonad_a1ovK)
+                   @b_a1ovJ
+                   @(m_a1ovH b_a1ovJ)
+                   (ret @m_a1ovH $dAltMonad_a1ovK @b_a1ovJ))
+                k_a1opZ)
+proved: 2, failed: 2

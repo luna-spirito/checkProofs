@@ -6,11 +6,13 @@ Topologicaly sort DeclConversions and check for cyrcle dependencies
 -}
 module SortDecls (sorteDeclConvrs) where
 
-import GHC (Id)
+import GHC.Plugins ( Id, idName, nameSrcSpan )
+import GHC.Types.SrcLoc ( srcSpanToRealSrcSpan, srcSpanStartLine, srcSpanStartCol )
 import Data.Graph
-import Data.Maybe (mapMaybe)
-import Data.List (find)
+import Data.Function (on)
+import Data.List (find, minimumBy)
 import Data.List.NonEmpty (toList)
+import Data.Maybe (mapMaybe)
 
 import AstInfo
 
@@ -38,17 +40,39 @@ topoSort dc_edges =
   case stronglyConnComp dc_edges of
     cyclic@(_:_)
       | any isCycle cyclic -> Left (collectCycles cyclic)
-    sccs -> Right [ v | AcyclicSCC v <- sccs ]
+    _ -> Right (kahnOrder dc_edges)
   where
-
     isCycle :: SCC DeclConversions -> Bool
     isCycle (AcyclicSCC _) = False
-    isCycle _              = True
+    isCycle _ = True
 
     collectCycles :: [SCC DeclConversions] -> Cyrcles
-    collectCycles =
-      foldr go []
+    collectCycles = foldr go []
       where
         go :: SCC DeclConversions -> Cyrcles -> Cyrcles
         go (NECyclicSCC vs) acc = map fst (toList vs) : acc
-        go _ acc                = acc
+        go _ acc = acc
+
+-- | Deterministic dependency order: dependencies first; among the
+-- declarations made available at the same time the earliest declared
+-- (by source span) goes first. GHC's bind order may vary between
+-- runs, and 'stronglyConnComp' propagates it, so the traversal order
+-- is fixed here by source spans.
+kahnOrder :: [EdgeDC] -> [DeclConversions]
+kahnOrder edges = go [] (map keyOf edges)
+  where
+    keyOf (_, k, _)    = k
+    declOf k           = head [d | (d, k', _) <- edges, k' == k]
+    depsOf k           = concat [ds | (_, k', ds) <- edges, k' == k]
+    go _     []        = []
+    go placed waiting  =
+      let ready = [k | k <- waiting, all (`elem` placed) (depsOf k)]
+          k     = minimumBy (compare `on` (spanKey . declOf)) ready
+      in declOf k : go (k : placed) (filter (/= k) waiting)
+
+-- | Source position of a declaration. All declarations come from the
+-- analyzed file, so line and column are enough.
+spanKey :: DeclConversions -> (Int, Int)
+spanKey (decl_id, _) = case srcSpanToRealSrcSpan (nameSrcSpan (idName decl_id)) of
+  Just rsp -> (srcSpanStartLine rsp, srcSpanStartCol rsp)
+  Nothing  -> (maxBound, maxBound)

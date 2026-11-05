@@ -10,7 +10,7 @@ module AstInfo
   , annNameRefs
   , Conversion(..)
   , DeclConversions
-  , ReportFail
+  , DeclReport(..)
   , Report
   ) where
 
@@ -91,16 +91,24 @@ data Conversion = Conversion {
 -- conversions known for that declaration.
 type DeclConversions = (Id, [Conversion])
 
--- | A failed report entry.
---
--- Contains:
---
--- * the identifier that failed
--- * an explanatory error message
-type ReportFail = (Id, String)
+-- | Minimal report entry for one checked declaration.
+data DeclReport = DeclReport
+  { -- | The declaration identifier.
+    dr_name  :: Id,
 
--- | Final checker report.
---
--- The first component contains successful identifiers,
--- while the second contains failures.
-type Report = ([Id], [ReportFail])
+    -- | The arguments of the definition: the leading lambda binders.
+    dr_args  :: [Id],
+
+    -- | First form of the proof chain.
+    dr_first :: CoreExpr,
+
+    -- | Final form of the proof chain.
+    dr_final :: CoreExpr,
+
+    -- | Failure reason, when the proof failed.
+    dr_error :: Maybe String
+    }
+
+-- | Final checker report: one entry per checked declaration,
+-- dependencies first (see "SortDecls").
+type Report = [DeclReport]

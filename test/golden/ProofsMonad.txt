@@ -1,37 +1,230 @@
 ANALUZING FILE: examples/ProofsMonad.hs
 
-
-============================================
-================== REPORT ==================
-Succsessfully proved: 23
-  fishAssoc
-  fishLeftNeutral
-  fishRightNeutral
-  lemma1_tha3
-  lemma1_tha4
-  lemma2_tha3
-  lemma2_tha4
-  m1
-  m2
-  m3
-  mjfr1
-  mjfr2
-  mjfr3
-  monad1LawMaybe
-  monad2LawMaybe
-  monad3LawMaybe
-  theoremApplicative0
-  theoremApplicative1
-  theoremApplicative2
-  theoremApplicative3
-  theoremApplicative4
-  theoremFunctor1
-  theoremFunctor2
-
-Failures proved: 0
-  <None>
-
-============================================
-
-
-===== The End: App/Main =====
+m1 $dMonad_a1N0r a k
+    >>= @m $dMonad_a1N0r @a @b (return @m $dMonad_a1N0r @a a) k
+    ==> k a
+m2 $dMonad_a1MXF m
+    >>= @m $dMonad_a1MXF @a @a m (return @m $dMonad_a1MXF @a)
+    ==> m
+m3 $dMonad_a1MUu m k k'
+    >>= @m $dMonad_a1MUu @b @c (>>= @m $dMonad_a1MUu @a @b m k) k'
+    ==> >>=
+          @m
+          $dMonad_a1MUu
+          @a
+          @c
+          m
+          (\ (x :: a) -> >>= @m $dMonad_a1MUu @b @c (k x) k')
+theoremFunctor1 $dMonad_a1MY5 m
+    liftM @m @b @b $dMonad_a1MY5 (id @b) m
+    ==> m
+theoremFunctor2 $dMonad_a1N0V f g m
+    liftM @m @b @c $dMonad_a1N0V f (liftM @m @a @b $dMonad_a1N0V g m)
+    ==> liftM @m @a @c $dMonad_a1N0V (. @b @c @a f g) m
+theoremApplicative0 $dMonad_a1N8H g xs
+    <*>..
+      @m @a @b $dMonad_a1N8H (return @m $dMonad_a1N8H @(a -> b) g) xs
+    ==> liftM @m @a @b $dMonad_a1N8H g xs
+theoremApplicative1 $dMonad_a1N9T xs
+    <*>..
+      @m
+      @b
+      @b
+      $dMonad_a1N9T
+      (return @m $dMonad_a1N9T @(b -> b) (id @b))
+      xs
+    ==> xs
+theoremApplicative2 $dMonad_a1Nbg g x
+    <*>..
+      @m
+      @a
+      @b
+      $dMonad_a1Nbg
+      (return @m $dMonad_a1Nbg @(a -> b) g)
+      (return @m $dMonad_a1Nbg @a x)
+    ==> return @m $dMonad_a1Nbg @b (g x)
+lemma1_tha3 $dMonad_a1Ndx fs x
+    <*>.. @m @a @b $dMonad_a1Ndx fs (return @m $dMonad_a1Ndx @a x)
+    ==> >>=
+          @m
+          $dMonad_a1Ndx
+          @(a -> b)
+          @b
+          fs
+          (\ (f :: a -> b) -> return @m $dMonad_a1Ndx @b (f x))
+lemma2_tha3 $dMonad_a1Nfl fs x
+    <*>..
+      @m
+      @(a -> b)
+      @b
+      $dMonad_a1Nfl
+      (return
+         @m
+         $dMonad_a1Nfl
+         @((a -> b) -> b)
+         (\ (v_B2 :: a -> b) -> $ @a @b v_B2 x))
+      fs
+    ==> >>=
+          @m
+          $dMonad_a1Nfl
+          @(a -> b)
+          @b
+          fs
+          (\ (f :: a -> b) -> return @m $dMonad_a1Nfl @b (f x))
+theoremApplicative3 $dMonad_a1Niu fs x
+    <*>.. @m @a @b $dMonad_a1Niu fs (return @m $dMonad_a1Niu @a x)
+    ==> <*>..
+          @m
+          @(a -> b)
+          @b
+          $dMonad_a1Niu
+          (return
+             @m
+             $dMonad_a1Niu
+             @((a -> b) -> b)
+             (\ (v_B2 :: a -> b) -> $ @a @b v_B2 x))
+          fs
+lemma1_tha4 $dMonad_a1NjA us vs xs
+    <*>..
+      @m
+      @a
+      @c
+      $dMonad_a1NjA
+      (<*>..
+         @m
+         @(a -> b)
+         @(a -> c)
+         $dMonad_a1NjA
+         (<*>..
+            @m
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            $dMonad_a1NjA
+            (return
+               @m $dMonad_a1NjA @((b -> c) -> (a -> b) -> a -> c) (. @b @c @a))
+            us)
+         vs)
+      xs
+    ==> >>=
+          @m
+          $dMonad_a1NjA
+          @(b -> c)
+          @c
+          us
+          (\ (u :: b -> c) ->
+             >>=
+               @m
+               $dMonad_a1NjA
+               @(a -> b)
+               @c
+               vs
+               (\ (v :: a -> b) ->
+                  liftM @m @a @c $dMonad_a1NjA (. @b @c @a u v) xs))
+lemma2_tha4 $dMonad_a1N5f us vs xs
+    <*>..
+      @m @b @c $dMonad_a1N5f us (<*>.. @m @a @b $dMonad_a1N5f vs xs)
+    ==> >>=
+          @m
+          $dMonad_a1N5f
+          @(b -> c)
+          @c
+          us
+          (\ (u :: b -> c) ->
+             >>=
+               @m
+               $dMonad_a1N5f
+               @(a -> b)
+               @c
+               vs
+               (\ (v :: a -> b) ->
+                  liftM @m @a @c $dMonad_a1N5f (. @b @c @a u v) xs))
+theoremApplicative4 $dMonad_a1Ntv us vs xs
+    <*>..
+      @m
+      @a
+      @c
+      $dMonad_a1Ntv
+      (<*>..
+         @m
+         @(a -> b)
+         @(a -> c)
+         $dMonad_a1Ntv
+         (<*>..
+            @m
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            $dMonad_a1Ntv
+            (return
+               @m $dMonad_a1Ntv @((b -> c) -> (a -> b) -> a -> c) (. @b @c @a))
+            us)
+         vs)
+      xs
+    ==> <*>..
+          @m @b @c $dMonad_a1Ntv us (<*>.. @m @a @b $dMonad_a1Ntv vs xs)
+fishLeftNeutral $dMonad_a1NuS k
+    >=> @m @a @a @b $dMonad_a1NuS (return @m $dMonad_a1NuS @a) k
+    ==> k
+fishRightNeutral $dMonad_a1MZC k
+    >=> @m @a @b @b $dMonad_a1MZC k (return @m $dMonad_a1MZC @b)
+    ==> k
+fishAssoc $dMonad_a1MVd u v w
+    >=> @m @a @c @d $dMonad_a1MVd (>=> @m @a @b @c $dMonad_a1MVd u v) w
+    ==> >=> @m @a @b @d $dMonad_a1MVd u (>=> @m @b @c @d $dMonad_a1MVd v w)
+mjfr1 $dMonad_a1NvG xs
+    . @(m (m a))
+      @(m a)
+      @(m a)
+      (join @m @a $dMonad_a1NvG)
+      (return @m $dMonad_a1NvG @(m a))
+      xs
+    ==> id @(m a) xs
+mjfr2 $dMonad_a1NwG xs
+    . @(m (m a))
+      @(m a)
+      @(m a)
+      (join @m @a $dMonad_a1NwG)
+      (liftM @m @a @(m a) $dMonad_a1NwG (return @m $dMonad_a1NwG @a))
+      xs
+    ==> id @(m a) xs
+mjfr3 $dMonad_a1NAf x3s
+    . @(m (m a))
+      @(m a)
+      @(m (m (m a)))
+      (join @m @a $dMonad_a1NAf)
+      (liftM
+         @m @(m (m a)) @(m a) $dMonad_a1NAf (join @m @a $dMonad_a1NAf))
+      x3s
+    ==> . @(m (m a))
+          @(m a)
+          @(m (m (m a)))
+          (join @m @a $dMonad_a1NAf)
+          (join @m @(m a) $dMonad_a1NAf)
+          x3s
+monad1LawMaybe a k
+    >>= @Maybe $fMonadMaybe @a @b (return @Maybe $fMonadMaybe @a a) k
+    ==> k a
+monad2LawMaybe ds_d1NIa
+    >>=
+      @Maybe
+      $fMonadMaybe
+      @a
+      @a
+      (Nothing @a)
+      (return @Maybe $fMonadMaybe @a)
+    ==> Just @a a
+monad3LawMaybe ds_d1NI7 k k'
+    >>=
+      @Maybe
+      $fMonadMaybe
+      @a
+      @c
+      (Nothing @a)
+      (\ (x :: a) -> >>= @Maybe $fMonadMaybe @b @c (k x) k')
+    ==> >>=
+          @Maybe
+          $fMonadMaybe
+          @b
+          @c
+          (>>= @Maybe $fMonadMaybe @a @b (Just @a a) k)
+          k'
+proved: 23, failed: 0

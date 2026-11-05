@@ -1,89 +1,769 @@
 ANALUZING FILE: examples/AllGoodExamples.hs
 
-
-============================================
-================== REPORT ==================
-Succsessfully proved: 75
-  a0
-  a1
-  a2
-  a3
-  a4
-  ap0LawEither
-  ap0LawMaybe
-  ap1LawEither
-  ap1LawMaybe
-  ap2LawEither
-  ap2LawMaybe
-  ap3LawEither
-  ap3LawMaybe
-  ap4LawEither
-  ap4LawMaybe
-  app0LawArrow
-  app1Law
-  app2LawArrow
-  app3LawArrow
-  app4LawArrow
-  composeAssoc
-  composeLeftNeutral
-  composeRightNeutral
-  f1
-  f2
-  f2fromf1
-  fishAssoc
-  fishLeftNeutral
-  fishRightNeutral
-  flipFlipIsId
-  flipFlipIsId'
-  fmapFREE
-  functor1LawArrow
-  functor1LawCmps
-  functor1LawEither
-  functor1LawList
-  functor1LawMaybe
-  functor1LawPair
-  functor2LawArrow
-  functor2LawCmps
-  functor2LawEither
-  functor2LawList
-  functor2LawMaybe
-  functor2LawPair
-  functor2LawState
-  lemma1_tha3
-  lemma1_tha4
-  lemma2_tha3
-  lemma2_tha4
-  lemma_JJ2J
-  lemma_JJ2J_eth
-  liftA_f1
-  liftA_f2
-  m1
-  m2
-  m3
-  mjfr1
-  mjfr2
-  mjfr3
-  monad1LawArrow
-  monad1LawEither
-  monad1LawMaybe
-  monad2LawArrow
-  monad2LawEither
-  monad2LawMaybe
-  monad3LawArrow
-  monad3LawEither
-  monad3LawMaybe
-  theoremApplicative0
-  theoremApplicative1
-  theoremApplicative2
-  theoremApplicative3
-  theoremApplicative4
-  theoremFunctor1
-  theoremFunctor2
-
-Failures proved: 0
-  <None>
-
-============================================
-
-
-===== The End: App/Main =====
+composeAssoc f g h
+    . @c @d @a f (. @b @c @a g h)
+    ==> . @b @d @a (. @c @d @b f g) h
+composeLeftNeutral f
+    . @b @b @a (id @b) f
+    ==> f
+composeRightNeutral f
+    . @a @b @a f (id @a)
+    ==> f
+flipFlipIsId
+    . @(b -> a -> c)
+      @(a -> b -> c)
+      @(a -> b -> c)
+      (flip @b @a @c)
+      (flip @a @b @c)
+    ==> id @(a -> b -> c)
+flipFlipIsId' f x y
+    flip @b @a @c (flip @a @b @c f) x y
+    ==> f x y
+f1 $dFunctor_ahWA
+    fmap @f $dFunctor_ahWA @a @a (id @a)
+    ==> id @(f a)
+f2 $dFunctor_ahRL g h
+    . @(f b)
+      @(f c)
+      @(f a)
+      (fmap @f $dFunctor_ahRL @b @c g)
+      (fmap @f $dFunctor_ahRL @a @b h)
+    ==> fmap @f $dFunctor_ahRL @a @c (. @b @c @a g h)
+fmapFREE $dFunctor_ahQW fm g h
+    . @(f b)
+      @(f c)
+      @(f a)
+      (fmap @f $dFunctor_ahQW @b @c g)
+      (fm @a @b h)
+    ==> . @(f c)
+          @(f c)
+          @(f a)
+          (fm @c @c (id @c))
+          (fmap @f $dFunctor_ahQW @a @c (. @b @c @a g h))
+f2fromf1 $dFunctor_ahX0 g h
+    . @(f b)
+      @(f c)
+      @(f a)
+      (fmap @f $dFunctor_ahX0 @b @c g)
+      (fmap @f $dFunctor_ahX0 @a @b h)
+    ==> fmap @f $dFunctor_ahX0 @a @c (. @b @c @a g h)
+functor1LawMaybe ds_diA7
+    fmap @Maybe $fFunctorMaybe @a @a (id @a) (Nothing @a)
+    ==> Just @a a
+functor2LawMaybe g h ds_dizZ
+    . @(Maybe b)
+      @(Maybe c)
+      @(Maybe a)
+      (fmap @Maybe $fFunctorMaybe @b @c g)
+      (fmap @Maybe $fFunctorMaybe @a @b h)
+      (Nothing @a)
+    ==> fmap @Maybe $fFunctorMaybe @a @c (. @b @c @a g h) (Just @a a)
+functor1LawList ds_dizO
+    fmap @[] $fFunctorList @a @a (id @a) ([] @a)
+    ==> : @a x xs
+functor2LawList g h ds_dizv
+    . @[b]
+      @[c]
+      @[a]
+      (fmap @[] $fFunctorList @b @c g)
+      (fmap @[] $fFunctorList @a @b h)
+      ([] @a)
+    ==> fmap @[] $fFunctorList @a @c (. @b @c @a g h) (: @a x xs)
+functor1LawEither ds_dizo
+    fmap @(Either e) ($fFunctorEither @e) @a @a (id @a) (Left @e @a e)
+    ==> Right @e @a a
+functor2LawEither g h ds_dizb
+    . @(Either e b)
+      @(Either e c)
+      @(Either e a)
+      (fmap @(Either e) ($fFunctorEither @e) @b @c g)
+      (fmap @(Either e) ($fFunctorEither @e) @a @b h)
+      (Left @e @a e)
+    ==> fmap
+          @(Either e)
+          ($fFunctorEither @e)
+          @a
+          @c
+          (. @b @c @a g h)
+          (Right @e @a a)
+functor1LawPair ds_diza
+    fmap @((,) s) ($fFunctorTuple2 @s) @a @a (id @a) (s, a)
+    ==> (s, a)
+functor2LawPair g h ds_diz9
+    . @(s, b)
+      @(s, c)
+      @(s, a)
+      (fmap @((,) s) ($fFunctorTuple2 @s) @b @c g)
+      (fmap @((,) s) ($fFunctorTuple2 @s) @a @b h)
+      (s, a)
+    ==> fmap @((,) s) ($fFunctorTuple2 @s) @a @c (. @b @c @a g h) (s, a)
+functor1LawArrow f
+    fmap @((->) e) ($fFunctorFUN @e) @a @a (id @a) f
+    ==> f
+functor2LawArrow g h f
+    . @(e -> b)
+      @(e -> c)
+      @(e -> a)
+      (fmap @((->) e) ($fFunctorFUN @e) @b @c g)
+      (fmap @((->) e) ($fFunctorFUN @e) @a @b h)
+      f
+    ==> fmap @((->) e) ($fFunctorFUN @e) @a @c (. @b @c @a g h) f
+functor1LawCmps $dFunctor_ahZ4 $dFunctor_ahZ5 ds_diAw
+    fmap
+      @(Cmps f g)
+      ($fFunctorCmps @f @g $dFunctor_ahZ4 $dFunctor_ahZ5)
+      @b
+      @b
+      (id @b)
+      ds_diAw
+    ==> ds_diAw
+functor2LawCmps $dFunctor_ahSu $dFunctor_ahSv h1 h2 ds_diAg
+    . @(Cmps f g b)
+      @(Cmps f g c)
+      @(Cmps f g a)
+      (fmap
+         @(Cmps f g)
+         ($fFunctorCmps @f @g $dFunctor_ahSu $dFunctor_ahSv)
+         @b
+         @c
+         h1)
+      (fmap
+         @(Cmps f g)
+         ($fFunctorCmps @f @g $dFunctor_ahSu $dFunctor_ahSv)
+         @a
+         @b
+         h2)
+      ds_diAg
+    ==> fmap
+          @(Cmps f g)
+          ($fFunctorCmps @f @g $dFunctor_ahSu $dFunctor_ahSv)
+          @a
+          @c
+          (. @b @c @a h1 h2)
+          ds_diAg
+functor2LawState g h f
+    . @(e -> b)
+      @(e -> c)
+      @(e -> a)
+      (fmap @((->) e) ($fFunctorFUN @e) @b @c g)
+      (fmap @((->) e) ($fFunctorFUN @e) @a @b h)
+      f
+    ==> fmap @((->) e) ($fFunctorFUN @e) @a @c (. @b @c @a g h) f
+a0 $dApplicative_ahvX g as
+    <*>
+      @f
+      $dApplicative_ahvX
+      @a
+      @b
+      (pure @f $dApplicative_ahvX @(a -> b) g)
+      as
+    ==> fmap @f ($p1Applicative @f $dApplicative_ahvX) @a @b g as
+a1 $dApplicative_ahuP as
+    <*>
+      @f
+      $dApplicative_ahuP
+      @a
+      @a
+      (pure @f $dApplicative_ahuP @(a -> a) (id @a))
+      as
+    ==> as
+a2 $dApplicative_ahu3 gs a
+    <*>
+      @f $dApplicative_ahu3 @a @b gs (pure @f $dApplicative_ahu3 @a a)
+    ==> <*>
+          @f
+          $dApplicative_ahu3
+          @(a -> b)
+          @b
+          (pure
+             @f
+             $dApplicative_ahu3
+             @((a -> b) -> b)
+             (\ (v_B2 :: a -> b) -> $ @a @b v_B2 a))
+          gs
+a3 $dApplicative_ahqa g a
+    <*>
+      @f
+      $dApplicative_ahqa
+      @a
+      @b
+      (pure @f $dApplicative_ahqa @(a -> b) g)
+      (pure @f $dApplicative_ahqa @a a)
+    ==> pure @f $dApplicative_ahqa @b (g a)
+a4 $dApplicative_ahph hs gs as
+    <*>
+      @f
+      $dApplicative_ahph
+      @a
+      @c
+      (<*>
+         @f
+         $dApplicative_ahph
+         @(a -> b)
+         @(a -> c)
+         (<*>
+            @f
+            $dApplicative_ahph
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            (pure
+               @f
+               $dApplicative_ahph
+               @((b -> c) -> (a -> b) -> a -> c)
+               (. @b @c @a))
+            hs)
+         gs)
+      as
+    ==> <*>
+          @f
+          $dApplicative_ahph
+          @b
+          @c
+          hs
+          (<*> @f $dApplicative_ahph @a @b gs as)
+app1Law $dApplicative_ai0G as
+    <*>
+      @f
+      $dApplicative_ai0G
+      @a
+      @a
+      (pure @f $dApplicative_ai0G @(a -> a) (id @a))
+      as
+    ==> as
+liftA_f1 $dApplicative_ahvh as
+    liftA @f @a @a $dApplicative_ahvh (id @a) as
+    ==> as
+liftA_f2 $dApplicative_ahqM g h as
+    . @(f b)
+      @(f c)
+      @(f a)
+      (liftA @f @b @c $dApplicative_ahqM g)
+      (liftA @f @a @b $dApplicative_ahqM h)
+      as
+    ==> liftA @f @a @c $dApplicative_ahqM (. @b @c @a g h) as
+ap0LawMaybe g v
+    <*>
+      @Maybe
+      $fApplicativeMaybe
+      @a
+      @b
+      (pure @Maybe $fApplicativeMaybe @(a -> b) g)
+      v
+    ==> fmap @Maybe $fFunctorMaybe @a @b g v
+ap1LawMaybe v
+    <*>
+      @Maybe
+      $fApplicativeMaybe
+      @a
+      @a
+      (pure @Maybe $fApplicativeMaybe @(a -> a) (id @a))
+      v
+    ==> v
+lemma_JJ2J f x
+    <*> @Maybe $fApplicativeMaybe @a @b (Just @(a -> b) f) (Just @a x)
+    ==> Just @b (f x)
+ap2LawMaybe g x
+    <*>
+      @Maybe
+      $fApplicativeMaybe
+      @a
+      @b
+      (pure @Maybe $fApplicativeMaybe @(a -> b) g)
+      (pure @Maybe $fApplicativeMaybe @a x)
+    ==> pure @Maybe $fApplicativeMaybe @b (g x)
+ap3LawMaybe ds_diy7 x
+    <*>
+      @Maybe
+      $fApplicativeMaybe
+      @(a -> b)
+      @b
+      (pure
+         @Maybe
+         $fApplicativeMaybe
+         @((a -> b) -> b)
+         (\ (v_B2 :: a -> b) -> $ @a @b v_B2 x))
+      (Nothing @(a -> b))
+    ==> <*>
+          @Maybe
+          $fApplicativeMaybe
+          @a
+          @b
+          (Just @(a -> b) f)
+          (pure @Maybe $fApplicativeMaybe @a x)
+ap4LawMaybe ds_diyi gs zs
+    <*>
+      @Maybe
+      $fApplicativeMaybe
+      @a
+      @c
+      (<*>
+         @Maybe
+         $fApplicativeMaybe
+         @(a -> b)
+         @(a -> c)
+         (<*>
+            @Maybe
+            $fApplicativeMaybe
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            (pure
+               @Maybe
+               $fApplicativeMaybe
+               @((b -> c) -> (a -> b) -> a -> c)
+               (. @b @c @a))
+            (Nothing @(b -> c)))
+         gs)
+      zs
+    ==> <*>
+          @Maybe
+          $fApplicativeMaybe
+          @b
+          @c
+          (Just @(b -> c) f)
+          (<*>
+             @Maybe $fApplicativeMaybe @a @b (Just @(a -> b) g) (Just @a z))
+ap0LawEither g v
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @a
+      @b
+      (pure @(Either e) ($fApplicativeEither @e) @(a -> b) g)
+      v
+    ==> fmap @(Either e) ($fFunctorEither @e) @a @b g v
+ap1LawEither v
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @a
+      @a
+      (pure @(Either e) ($fApplicativeEither @e) @(a -> a) (id @a))
+      v
+    ==> v
+lemma_JJ2J_eth f x
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @a
+      @b
+      (Right @e @(a -> b) f)
+      (Right @e @a x)
+    ==> Right @e @b (f x)
+ap2LawEither g x
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @a
+      @b
+      (pure @(Either e) ($fApplicativeEither @e) @(a -> b) g)
+      (pure @(Either e) ($fApplicativeEither @e) @a x)
+    ==> pure @(Either e) ($fApplicativeEither @e) @b (g x)
+ap3LawEither ds_dix7 x
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @(a -> b)
+      @b
+      (pure
+         @(Either e)
+         ($fApplicativeEither @e)
+         @((a -> b) -> b)
+         (\ (v_B2 :: a -> b) -> $ @a @b v_B2 x))
+      (Left @e @(a -> b) e)
+    ==> <*>
+          @(Either e)
+          ($fApplicativeEither @e)
+          @a
+          @b
+          (Right @e @(a -> b) f)
+          (pure @(Either e) ($fApplicativeEither @e) @a x)
+ap4LawEither ds_dixn gs zs
+    <*>
+      @(Either e)
+      ($fApplicativeEither @e)
+      @a
+      @c
+      (<*>
+         @(Either e)
+         ($fApplicativeEither @e)
+         @(a -> b)
+         @(a -> c)
+         (<*>
+            @(Either e)
+            ($fApplicativeEither @e)
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            (pure
+               @(Either e)
+               ($fApplicativeEither @e)
+               @((b -> c) -> (a -> b) -> a -> c)
+               (. @b @c @a))
+            (Left @e @(b -> c) e))
+         gs)
+      zs
+    ==> <*>
+          @(Either e)
+          ($fApplicativeEither @e)
+          @b
+          @c
+          (Right @e @(b -> c) f)
+          (<*>
+             @(Either e)
+             ($fApplicativeEither @e)
+             @a
+             @b
+             (Right @e @(a -> b) g)
+             (Right @e @a z))
+app0LawArrow g h
+    <*>
+      @((->) e)
+      ($fApplicativeFUN @e)
+      @a
+      @b
+      (pure @((->) e) ($fApplicativeFUN @e) @(a -> b) g)
+      h
+    ==> fmap @((->) e) ($fFunctorFUN @e) @a @b g h
+app2LawArrow g a
+    <*>
+      @((->) e)
+      ($fApplicativeFUN @e)
+      @a
+      @b
+      g
+      (pure @((->) e) ($fApplicativeFUN @e) @a a)
+    ==> <*>
+          @((->) e)
+          ($fApplicativeFUN @e)
+          @(a -> b)
+          @b
+          (pure
+             @((->) e)
+             ($fApplicativeFUN @e)
+             @((a -> b) -> b)
+             (\ (v_B2 :: a -> b) -> $ @a @b v_B2 a))
+          g
+app3LawArrow g a
+    <*>
+      @((->) e)
+      ($fApplicativeFUN @e)
+      @a
+      @b
+      (pure @((->) e) ($fApplicativeFUN @e) @(a -> b) g)
+      (pure @((->) e) ($fApplicativeFUN @e) @a a)
+    ==> pure @((->) e) ($fApplicativeFUN @e) @b (g a)
+app4LawArrow h g u
+    <*>
+      @((->) e)
+      ($fApplicativeFUN @e)
+      @a
+      @c
+      (<*>
+         @((->) e)
+         ($fApplicativeFUN @e)
+         @(a -> b)
+         @(a -> c)
+         (<*>
+            @((->) e)
+            ($fApplicativeFUN @e)
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            (pure
+               @((->) e)
+               ($fApplicativeFUN @e)
+               @((b -> c) -> (a -> b) -> a -> c)
+               (. @b @c @a))
+            h)
+         g)
+      u
+    ==> <*>
+          @((->) e)
+          ($fApplicativeFUN @e)
+          @b
+          @c
+          h
+          (<*> @((->) e) ($fApplicativeFUN @e) @a @b g u)
+m1 $dMonad_agjc a k
+    >>= @m $dMonad_agjc @a @b (return @m $dMonad_agjc @a a) k
+    ==> k a
+m2 $dMonad_aggq m
+    >>= @m $dMonad_aggq @a @a m (return @m $dMonad_aggq @a)
+    ==> m
+m3 $dMonad_agdf m k k'
+    >>= @m $dMonad_agdf @b @c (>>= @m $dMonad_agdf @a @b m k) k'
+    ==> >>=
+          @m
+          $dMonad_agdf
+          @a
+          @c
+          m
+          (\ (x :: a) -> >>= @m $dMonad_agdf @b @c (k x) k')
+theoremFunctor1 $dMonad_aggQ m
+    liftM @m @b @b $dMonad_aggQ (id @b) m
+    ==> m
+theoremFunctor2 $dMonad_aiaX f g m
+    liftM @m @b @c $dMonad_aiaX f (liftM @m @a @b $dMonad_aiaX g m)
+    ==> liftM @m @a @c $dMonad_aiaX (. @b @c @a f g) m
+theoremApplicative0 $dMonad_agjF g xs
+    <*>.. @m @a @b $dMonad_agjF (return @m $dMonad_agjF @(a -> b) g) xs
+    ==> liftM @m @a @b $dMonad_agjF g xs
+theoremApplicative1 $dMonad_agkR xs
+    <*>..
+      @m @b @b $dMonad_agkR (return @m $dMonad_agkR @(b -> b) (id @b)) xs
+    ==> xs
+theoremApplicative2 $dMonad_agme g x
+    <*>..
+      @m
+      @a
+      @b
+      $dMonad_agme
+      (return @m $dMonad_agme @(a -> b) g)
+      (return @m $dMonad_agme @a x)
+    ==> return @m $dMonad_agme @b (g x)
+lemma1_tha3 $dMonad_agov fs x
+    <*>.. @m @a @b $dMonad_agov fs (return @m $dMonad_agov @a x)
+    ==> >>=
+          @m
+          $dMonad_agov
+          @(a -> b)
+          @b
+          fs
+          (\ (f :: a -> b) -> return @m $dMonad_agov @b (f x))
+lemma2_tha3 $dMonad_agqj fs x
+    <*>..
+      @m
+      @(a -> b)
+      @b
+      $dMonad_agqj
+      (return
+         @m
+         $dMonad_agqj
+         @((a -> b) -> b)
+         (\ (v_B2 :: a -> b) -> $ @a @b v_B2 x))
+      fs
+    ==> >>=
+          @m
+          $dMonad_agqj
+          @(a -> b)
+          @b
+          fs
+          (\ (f :: a -> b) -> return @m $dMonad_agqj @b (f x))
+theoremApplicative3 $dMonad_agts fs x
+    <*>.. @m @a @b $dMonad_agts fs (return @m $dMonad_agts @a x)
+    ==> <*>..
+          @m
+          @(a -> b)
+          @b
+          $dMonad_agts
+          (return
+             @m
+             $dMonad_agts
+             @((a -> b) -> b)
+             (\ (v_B2 :: a -> b) -> $ @a @b v_B2 x))
+          fs
+lemma1_tha4 $dMonad_aguy us vs xs
+    <*>..
+      @m
+      @a
+      @c
+      $dMonad_aguy
+      (<*>..
+         @m
+         @(a -> b)
+         @(a -> c)
+         $dMonad_aguy
+         (<*>..
+            @m
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            $dMonad_aguy
+            (return
+               @m $dMonad_aguy @((b -> c) -> (a -> b) -> a -> c) (. @b @c @a))
+            us)
+         vs)
+      xs
+    ==> >>=
+          @m
+          $dMonad_aguy
+          @(b -> c)
+          @c
+          us
+          (\ (u :: b -> c) ->
+             >>=
+               @m
+               $dMonad_aguy
+               @(a -> b)
+               @c
+               vs
+               (\ (v :: a -> b) ->
+                  liftM @m @a @c $dMonad_aguy (. @b @c @a u v) xs))
+lemma2_tha4 $dMonad_aifi us vs xs
+    <*>.. @m @b @c $dMonad_aifi us (<*>.. @m @a @b $dMonad_aifi vs xs)
+    ==> >>=
+          @m
+          $dMonad_aifi
+          @(b -> c)
+          @c
+          us
+          (\ (u :: b -> c) ->
+             >>=
+               @m
+               $dMonad_aifi
+               @(a -> b)
+               @c
+               vs
+               (\ (v :: a -> b) ->
+                  liftM @m @a @c $dMonad_aifi (. @b @c @a u v) xs))
+theoremApplicative4 $dMonad_aiiL us vs xs
+    <*>..
+      @m
+      @a
+      @c
+      $dMonad_aiiL
+      (<*>..
+         @m
+         @(a -> b)
+         @(a -> c)
+         $dMonad_aiiL
+         (<*>..
+            @m
+            @(b -> c)
+            @((a -> b) -> a -> c)
+            $dMonad_aiiL
+            (return
+               @m $dMonad_aiiL @((b -> c) -> (a -> b) -> a -> c) (. @b @c @a))
+            us)
+         vs)
+      xs
+    ==> <*>.. @m @b @c $dMonad_aiiL us (<*>.. @m @a @b $dMonad_aiiL vs xs)
+fishLeftNeutral $dMonad_agEs k
+    >=> @m @a @a @b $dMonad_agEs (return @m $dMonad_agEs @a) k
+    ==> k
+fishRightNeutral $dMonad_agin k
+    >=> @m @a @b @b $dMonad_agin k (return @m $dMonad_agin @b)
+    ==> k
+fishAssoc $dMonad_agdY u v w
+    >=> @m @a @c @d $dMonad_agdY (>=> @m @a @b @c $dMonad_agdY u v) w
+    ==> >=> @m @a @b @d $dMonad_agdY u (>=> @m @b @c @d $dMonad_agdY v w)
+mjfr1 $dMonad_agFg xs
+    . @(m (m a))
+      @(m a)
+      @(m a)
+      (join @m @a $dMonad_agFg)
+      (return @m $dMonad_agFg @(m a))
+      xs
+    ==> id @(m a) xs
+mjfr2 $dMonad_agGg xs
+    . @(m (m a))
+      @(m a)
+      @(m a)
+      (join @m @a $dMonad_agGg)
+      (liftM @m @a @(m a) $dMonad_agGg (return @m $dMonad_agGg @a))
+      xs
+    ==> id @(m a) xs
+mjfr3 $dMonad_agJP x3s
+    . @(m (m a))
+      @(m a)
+      @(m (m (m a)))
+      (join @m @a $dMonad_agJP)
+      (liftM @m @(m (m a)) @(m a) $dMonad_agJP (join @m @a $dMonad_agJP))
+      x3s
+    ==> . @(m (m a))
+          @(m a)
+          @(m (m (m a)))
+          (join @m @a $dMonad_agJP)
+          (join @m @(m a) $dMonad_agJP)
+          x3s
+monad1LawMaybe a k
+    >>= @Maybe $fMonadMaybe @a @b (return @Maybe $fMonadMaybe @a a) k
+    ==> k a
+monad2LawMaybe ds_divz
+    >>=
+      @Maybe
+      $fMonadMaybe
+      @a
+      @a
+      (Nothing @a)
+      (return @Maybe $fMonadMaybe @a)
+    ==> Just @a a
+monad3LawMaybe ds_divw k k'
+    >>=
+      @Maybe
+      $fMonadMaybe
+      @a
+      @c
+      (Nothing @a)
+      (\ (x :: a) -> >>= @Maybe $fMonadMaybe @b @c (k x) k')
+    ==> >>=
+          @Maybe
+          $fMonadMaybe
+          @b
+          @c
+          (>>= @Maybe $fMonadMaybe @a @b (Just @a a) k)
+          k'
+monad1LawArrow a k
+    >>=
+      @((->) c)
+      ($fMonadFUN @c)
+      @a
+      @b
+      (return @((->) c) ($fMonadFUN @c) @a a)
+      k
+    ==> k a
+monad2LawArrow f
+    >>=
+      @((->) a)
+      ($fMonadFUN @a)
+      @c
+      @c
+      f
+      (return @((->) a) ($fMonadFUN @a) @c)
+    ==> f
+monad3LawArrow f k k'
+    >>=
+      @((->) d)
+      ($fMonadFUN @d)
+      @a
+      @c
+      f
+      (\ (x :: a) -> >>= @((->) d) ($fMonadFUN @d) @b @c (k x) k')
+    ==> >>=
+          @((->) d)
+          ($fMonadFUN @d)
+          @b
+          @c
+          (>>= @((->) d) ($fMonadFUN @d) @a @b f k)
+          k'
+monad1LawEither a k
+    >>=
+      @(Either e)
+      ($fMonadEither @e)
+      @a
+      @b
+      (return @(Either e) ($fMonadEither @e) @a a)
+      k
+    ==> k a
+monad2LawEither ds_divp
+    >>=
+      @(Either e)
+      ($fMonadEither @e)
+      @b
+      @b
+      (Left @e @b e)
+      (return @(Either e) ($fMonadEither @e) @b)
+    ==> Right @e @b a
+monad3LawEither ds_divh k k'
+    >>=
+      @(Either e)
+      ($fMonadEither @e)
+      @a
+      @c
+      (Left @e @a e)
+      (\ (x :: a) -> >>= @(Either e) ($fMonadEither @e) @b @c (k x) k')
+    ==> >>=
+          @(Either e)
+          ($fMonadEither @e)
+          @b
+          @c
+          (>>= @(Either e) ($fMonadEither @e) @a @b (Right @e @a a) k)
+          k'
+proved: 75, failed: 0
