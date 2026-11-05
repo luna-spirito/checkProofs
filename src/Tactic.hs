@@ -206,6 +206,11 @@ firstDiff contrl_expr expr =
       let new_cm_envs = bimap (cntr_b :) (b :) cm_envs
       res <- go new_cm_envs cntr_body body
       return $ updBuilder (CLam b) res
+    -- casts are transparent for the diff: the site may sit under one
+    -- (the context rebuilds it); the control side is never rebuilt
+    go cm_envs ce (Cast e co) =
+      go cm_envs ce e <&> (\(d, c, f) -> (d, CCast co c, f))
+    go cm_envs (Cast ce _) e = go cm_envs ce e
     go cm_envs ce@(App _ (Type _)) e@(App _ (Type _)) = checkEq cm_envs ce e True
     go cm_envs (App cntr_f cntr_arg) (App f arg) =
       (go cm_envs cntr_f f <&>
@@ -216,6 +221,24 @@ firstDiff contrl_expr expr =
           (diff, ctx, False) -> (diff, CAppF ctx arg, False))
         <|> (go cm_envs cntr_arg arg <&> updBuilder (CAppA f))
     go cm_envs ce e@(App _ _) = checkEq cm_envs ce e True
+    -- same shape: descend into the scrutinee first, then the
+    -- alternatives left to right; a different shape is the diff itself
+    go cm_envs ce@(Case cntr_s cntr_b _ cntr_alts) e@(Case s b ty alts)
+      | altShapes cntr_alts == altShapes alts
+      = (go cm_envs cntr_s s <&> wrapScrut) <|> goAlts [] cntr_alts alts
+      | otherwise
+      = checkEq cm_envs ce e False
+      where
+        wrapScrut (d, c, f) = (d, CCaseScrut b ty alts c, f)
+        goAlts before (Alt _ cbs cbody : crest) (Alt con bs body : rest) =
+          let case_envs  = bimap (cntr_b :) (b :) cm_envs
+              alt_envs   = bimap (reverse cbs ++) (reverse bs ++) case_envs
+              wrap (d, c, f) = (d, CCaseAlt s b ty before con bs rest c, f)
+          in (go alt_envs cbody body <&> wrap)
+               <|> goAlts (before ++ [Alt con bs body]) crest rest
+        -- every alternative pair turned out equal: the whole case is
+        goAlts _ _ _ = checkEq cm_envs ce e False
+        altShapes = map (\(Alt con bs _) -> (con, length bs))
     go cm_envs ce e = checkEq cm_envs ce e False
 
     updBuilder updater (diff_expr, ctx, _) = (diff_expr, updater ctx, False)
@@ -233,11 +256,24 @@ nAppearance :: NameRef -> Integer -> CoreExpr -> KernelM (CoreExpr, Ctx)
 nAppearance comnt m expr = go m expr >>= (\(x, y, _) -> return (x, y))
   where
     go n (Lam b body) = go n body <&> updBuilder (CLam b)
+    go n (Cast e co) = go n e <&> (\(x, y, m) -> (x, CCast co y, m))
     go n (App f arg) = do
       (new_e, new_ctx, new_n) <- go n f
       if new_n <= 0
         then return (new_e, CAppF new_ctx arg, new_n)
         else go n arg <&> updBuilder (CAppA f)
+    go n (Case s b ty alts) = do
+      (new_e, new_ctx, new_n) <- go n s
+      if new_n <= 0
+        then return (new_e, CCaseScrut b ty alts new_ctx, new_n)
+        else goAlts [] alts
+      where
+        goAlts before (Alt con bs rhs : rest) = do
+          (new_e, new_ctx, new_n) <- go n rhs
+          if new_n <= 0
+            then return (new_e, CCaseAlt s b ty before con bs rest new_ctx, new_n)
+            else goAlts (before ++ [Alt con bs rhs]) rest
+        goAlts before [] = return (Case s b ty before, Hole, n)
     go n f@(Var f_id) | nameMatchesId comnt f_id = return (f, Hole, n - 1)
     go n e = return (e, Hole, n)
 

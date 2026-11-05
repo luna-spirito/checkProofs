@@ -55,7 +55,7 @@ import Kernel
     ( Theorem, thmLeft, thmRight
     , alphaEq, postThm
     , KernelST(..), KernelM
-    , getStrById, inlineLetsIgnoreCast, FuncDef
+    , getStrById, inlineLets, FuncDef
     )
 import qualified Kernel (transThm, madePostulate, logMsg)
 import AstInfo
@@ -270,7 +270,7 @@ getState hscEnv core_binds base_binds = CheckerST {
   -- TODO. maybe add st_counter = CheckerCounter{}
 }
   where
-  binds    = map (fmap inlineLetsIgnoreCast) $ flattenBinds core_binds
+  binds    = map (fmap inlineLets) $ flattenBinds core_binds
   sortedDeclConvrs = case sorteDeclConvrs $ concatMap collectConvrs binds of
     Left cyrcles -> error $ "Error. Cyrcle dependencies were found.\n" ++ showSDocUnsafe (ppr cyrcles)
     Right sdc    -> sdc

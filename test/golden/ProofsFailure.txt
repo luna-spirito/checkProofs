@@ -5,11 +5,11 @@ monad2LawArrow_wrongDef f :: (a -> a) -> a -> a
     ==> f
     error: Error. Not equal.
 
-           Expected: \ (r_a1opU :: a_a1owU) ->
-             myConst @a_a1owU @a_a1owU (f_a1opS r_a1opU) r_a1opU
+           Expected: \ (r_a1oqZ :: a_a1oxZ) ->
+             myConst @a_a1oxZ @a_a1oxZ (f_a1oqX r_a1oqZ) r_a1oqZ
 
-               Got: \ (r_a1opT :: a_a1owU) ->
-             const @a_a1owU @a_a1owU (f_a1opS r_a1opT) r_a1opT
+               Got: \ (r_a1oqY :: a_a1oxZ) ->
+             const @a_a1oxZ @a_a1oxZ (f_a1oqX r_a1oqY) r_a1oqY
 mjfr2 :: AltMonad m => m a -> m a
     (.) joi (fmap ret)
     ==> id
@@ -21,33 +21,33 @@ fish2_skipStep k :: AltMonad m => (a -> m b) -> a -> m b
     ==> k
     error: Error. Not equal.
 
-           Expected: . @(m_a1ovH b_a1ovJ)
-             @(m_a1ovH b_a1ovJ)
-             @a_a1ovI
-             (. @(m_a1ovH (m_a1ovH b_a1ovJ))
-                @(m_a1ovH b_a1ovJ)
-                @(m_a1ovH b_a1ovJ)
-                (joi @m_a1ovH $dAltMonad_a1ovK @b_a1ovJ)
+           Expected: . @(m_a1owM b_a1owO)
+             @(m_a1owM b_a1owO)
+             @a_a1owN
+             (. @(m_a1owM (m_a1owM b_a1owO))
+                @(m_a1owM b_a1owO)
+                @(m_a1owM b_a1owO)
+                (joi @m_a1owM $dAltMonad_a1owP @b_a1owO)
                 (fmap
-                   @m_a1ovH
-                   ($p1AltMonad @m_a1ovH $dAltMonad_a1ovK)
-                   @b_a1ovJ
-                   @(m_a1ovH b_a1ovJ)
-                   (ret @m_a1ovH $dAltMonad_a1ovK @b_a1ovJ)))
-             k_a1opZ
+                   @m_a1owM
+                   ($p1AltMonad @m_a1owM $dAltMonad_a1owP)
+                   @b_a1owO
+                   @(m_a1owM b_a1owO)
+                   (ret @m_a1owM $dAltMonad_a1owP @b_a1owO)))
+             k_a1or4
 
-               Got: . @(m_a1ovH (m_a1ovH b_a1ovJ))
-             @(m_a1ovH b_a1ovJ)
-             @a_a1ovI
-             (joi @m_a1ovH $dAltMonad_a1ovK @b_a1ovJ)
-             (. @(m_a1ovH b_a1ovJ)
-                @(m_a1ovH (m_a1ovH b_a1ovJ))
-                @a_a1ovI
+               Got: . @(m_a1owM (m_a1owM b_a1owO))
+             @(m_a1owM b_a1owO)
+             @a_a1owN
+             (joi @m_a1owM $dAltMonad_a1owP @b_a1owO)
+             (. @(m_a1owM b_a1owO)
+                @(m_a1owM (m_a1owM b_a1owO))
+                @a_a1owN
                 (fmap
-                   @m_a1ovH
-                   ($p1AltMonad @m_a1ovH $dAltMonad_a1ovK)
-                   @b_a1ovJ
-                   @(m_a1ovH b_a1ovJ)
-                   (ret @m_a1ovH $dAltMonad_a1ovK @b_a1ovJ))
-                k_a1opZ)
+                   @m_a1owM
+                   ($p1AltMonad @m_a1owM $dAltMonad_a1owP)
+                   @b_a1owO
+                   @(m_a1owM b_a1owO)
+                   (ret @m_a1owM $dAltMonad_a1owP @b_a1owO))
+                k_a1or4)
 proved: 2, failed: 2

@@ -54,7 +54,7 @@ module Kernel
   , prettyString
     -- * Trusted services and registry
   , madePostulate
-  , inlineLetsIgnoreCast
+  , inlineLets
   , getStrById
   , PostlDef
   , pstl_id
@@ -141,22 +141,49 @@ prettyString = showSDocUnsafe . ppr
 -- alphaEq called for whole expr works correctly
 -- for subexpr need to remember Lam-binds (\x ->)
 -}
-alphaEq :: (Eq (DeBruijn a)) => a -> a -> Bool
-alphaEq lhv rhv = deBruijnize lhv == deBruijnize rhv
+alphaEq :: CoreExpr -> CoreExpr -> Bool
+alphaEq lhv rhv =
+  deBruijnize (eraseCasts lhv) == deBruijnize (eraseCasts rhv)
 
 -- Called in getFirstDiff
-alphaEqWithEnv :: (Eq (DeBruijn a)) => ([Id], [Id]) -> a -> a -> Bool
+alphaEqWithEnv :: ([Id], [Id]) -> CoreExpr -> CoreExpr -> Bool
 alphaEqWithEnv (l_vars, r_vars) lhv rhv =
-    deBrujinWithEnv lhv l_vars == deBrujinWithEnv rhv r_vars
+    deBrujinWithEnv (eraseCasts lhv) l_vars == deBrujinWithEnv (eraseCasts rhv) r_vars
   where
+    deBrujinWithEnv :: CoreExpr -> [Id] -> DeBruijn CoreExpr
     deBrujinWithEnv e vars =
-      case deBruijnize e of (D cm_env a) -> D (extendCMEs cm_env vars) a
+      case deBruijnize e of D cm_env a -> D (extendCMEs cm_env vars) a
+
+-- | Equality up to casts ('alphaEq'): casts are GHC's own definitional
+-- equalities, so erasing them from a /copy/ can only identify terms
+-- that are already equal; the compared terms themselves stay intact
+-- and keep their types for the rule machinery.
+eraseCasts :: CoreExpr -> CoreExpr
+eraseCasts expr =
+  case expr of
+    Cast e _          -> eraseCasts e
+    App f x           -> App (eraseCasts f) (eraseCasts x)
+    Lam b e           -> Lam b (eraseCasts e)
+    Let (NonRec b rhs) body -> Let (NonRec b (eraseCasts rhs)) (eraseCasts body)
+    Let (Rec pairs) body ->
+      Let (Rec [ (b, eraseCasts rhs) | (b, rhs) <- pairs ]) (eraseCasts body)
+    Case s b ty alts  -> Case (eraseCasts s) b ty
+                           [ Alt c bs (eraseCasts r) | Alt c bs r <- alts ]
+    Tick _ e          -> eraseCasts e
+    _                 -> expr
 
 
 ---- PROOF CONTEXTS
 -- | An expression with a hole: where a rewrite applies.
 -- @plugCtx ctx diff@ rebuilds the original expression.
 data Ctx = Hole | CAppF Ctx CoreExpr | CAppA CoreExpr Ctx | CLam Id Ctx
+  | CCast Coercion Ctx
+    -- ^ the rewritten subterm sat under a cast
+  | CCaseScrut Id Type [CoreAlt] Ctx
+    -- ^ the rewritten subterm is (part of) the case scrutinee
+  | CCaseAlt CoreExpr Id Type [CoreAlt] AltCon [Id] [CoreAlt] Ctx
+    -- ^ the rewritten subterm is inside an alternative's right-hand
+    -- side: @before@/@after@ are the untouched neighbouring alts
 
 -- | Fill the hole of a context.
 plugCtx :: Ctx -> CoreExpr -> CoreExpr
@@ -164,6 +191,10 @@ plugCtx Hole            e = e
 plugCtx (CAppF ctx arg) e = App (plugCtx ctx e) arg
 plugCtx (CAppA f ctx)   e = App f (plugCtx ctx e)
 plugCtx (CLam b ctx)    e = Lam b (plugCtx ctx e)
+plugCtx (CCast co ctx)  e = Cast (plugCtx ctx e) co
+plugCtx (CCaseScrut b ty alts ctx) e = Case (plugCtx ctx e) b ty alts
+plugCtx (CCaseAlt s b ty before con bs after ctx) e =
+  Case s b ty (before ++ [Alt con bs (plugCtx ctx e)] ++ after)
 
 
 ---- PROOFS AND THEOREMS
@@ -279,13 +310,24 @@ kernelStep src proposed target =
 
     ordinar_subst expr =
       do
-        (func@(Var fn_id), args) <- case collectArgs expr of
-          f@(Var _, _) -> return f
-          _            -> throwError $ "Not implemented: " ++ "function not var."
+        (fn_id, args) <- case collectArgsNoCast expr of
+          (Var fn_id, args) -> return (fn_id, args)
+          _                 -> throwError $ "Not implemented: function not var.\nGot: " ++ prettyString expr
         (func_id, func_body)        <- getBodyByFuncId fn_id
-        let subst_func = easySubstFunc func func_id func_body
+        let subst_func = easySubstFunc (Var fn_id) func_id func_body
         logMsg $ "Substitute instance method for inst: " ++ prettyString func_id ++ "\n"
         return $ mkCoreApps subst_func args
+
+-- | 'collectArgs' treating casts as transparent: instance methods come
+-- wrapped in class-axiom coercions (@N:Functor@ etc.) inside the
+-- application spine. The dropped head coercions are definitional and
+-- every later comparison is cast-insensitive ('alphaEq').
+collectArgsNoCast :: CoreExpr -> (CoreExpr, [CoreExpr])
+collectArgsNoCast = go []
+  where
+    go acc (App f arg) = go (arg : acc) f
+    go acc (Cast e _)  = go acc e
+    go acc e           = (e, acc)
 
 -- | Prove two whole lines convertible by the trusted normalizer.
 kernelBeta :: CoreExpr -> CoreExpr -> KernelM Theorem
@@ -352,16 +394,24 @@ easySubstFunc expr fn_id fn_body = substExpr subst expr
   delFunFV = mkInScopeSet $ delVarSet (exprFreeVars expr) fn_id
   subst = extendSubst (mkEmptySubst delFunFV) fn_id fn_body
 
-inlineLetsIgnoreCast :: CoreExpr -> CoreExpr
-inlineLetsIgnoreCast expr =
+-- | Inline non-recursive lets of a copy of the expression. Casts are
+-- kept: they carry the typing information GHC's rule machinery needs;
+-- 'alphaEq' erases them on its own when comparing.
+inlineLets :: CoreExpr -> CoreExpr
+inlineLets expr =
   case expr of
     Let (NonRec b rhs) body ->
-      inlineLetsIgnoreCast (easySubstFunc body b rhs)
+      inlineLets (easySubstFunc body b rhs)
     App f x ->
-      App (inlineLetsIgnoreCast f) (inlineLetsIgnoreCast x)
+      App (inlineLets f) (inlineLets x)
     Lam b e ->
-      Lam b (inlineLetsIgnoreCast e)
-    Cast e _ -> inlineLetsIgnoreCast e
+      Lam b (inlineLets e)
+    Cast e co ->
+      Cast (inlineLets e) co
+    Tick t e ->
+      Tick t (inlineLets e)
+    Case s b ty alts ->
+      Case (inlineLets s) b ty [ Alt c bs (inlineLets r) | Alt c bs r <- alts ]
     _ -> expr
 
 -- | run 3 times in cyrcle
@@ -379,7 +429,7 @@ simplifyOptFunc expr = go 0 expr
       "Default threshold = 3. Expr:\n" ++ prettyString expr ++ "\n"
     go n e = do
       logMsg $ "Try simplifyOptFunc n=" ++ show n ++ "\n"
-      let no_lets_expr = inlineLetsIgnoreCast (simpleOptExpr defaultSimpleOpts e)
+      let no_lets_expr = inlineLets (simpleOptExpr defaultSimpleOpts e)
       case find isBetaRedex (universe no_lets_expr) of
         Just _  -> go (n + 1) no_lets_expr
         Nothing -> return no_lets_expr

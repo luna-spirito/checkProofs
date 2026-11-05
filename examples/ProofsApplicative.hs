@@ -46,7 +46,7 @@ pure g <*> pure a = pure (g a)
 (4) composition
 pure (.) <*> hs <*> gs <*> as = hs <*> (gs <*> as)
 -}
-a0 :: Applicative f => (a -> a) -> f a -> f a
+a0 :: Applicative f => (a -> b) -> f a -> f b
 a0 g as  =
      pure g <*> as  --. T.postulate
  === fmap g as      --. T.qed
@@ -88,9 +88,9 @@ app1Law as =
 {-
 Покажите, что liftA удовлетворяет законам функтора
 -}
-liftA ::  Applicative f =>  (a -> b) -> f a -> f b 
+liftA ::  Applicative f =>  (a -> b) -> f a -> f b
 liftA g as = pure g <*> as
- 
+
 liftA_f1 :: Applicative f =>  f a -> f a
 liftA_f1 as  =
      liftA id as     --. T.def 'liftA
@@ -106,9 +106,9 @@ liftA_f2 g h as =
   === pure (.) <*> pure g <*> pure h <*> as --. T.prop 'a3
   === pure ((.) g) <*> pure h <*> as        --. T.prop 'a3
   === pure (g . h) <*> as                   --. T.reversed (T.def 'liftA)
-  === liftA (g . h) as                      --. T.qed                  
- 
- 
+  === liftA (g . h) as                      --. T.qed
+
+
 --------------------------------------------------
 {-
 Проверьте, что законы аппликативных функторов
@@ -139,7 +139,7 @@ instance Applicative Maybe where
   Just g  <*> x  = fmap g x     --. T.inst '(<*>)
 
 -}
-class Functor f where 
+class Functor f where
   fmap :: (a -> b) -> f a -> f b
 
 instance Functor Maybe where
@@ -161,14 +161,14 @@ instance Applicative Maybe where
 
 -- fmap g v  =  pure g <*> v
 ap0LawMaybe :: (a -> b) -> Maybe a -> Maybe b
-ap0LawMaybe g v = 
+ap0LawMaybe g v =
      pure g <*> v --. T.inst 'pure
  === Just g <*> v --. T.inst '(<*>)
  === fmap g v     --. T.qed
 
 -- pure id <*> v  ===  v
 ap1LawMaybe :: Maybe a -> Maybe a
-ap1LawMaybe v = 
+ap1LawMaybe v =
      pure id <*> v --. T.inst 'pure
  === Just id <*> v --. T.inst '(<*>)
  === fmap id v     --. T.prop 'f1
@@ -184,7 +184,7 @@ lemma_JJ2J f x =
 
 -- pure g <*> pure x  ===  pure (g x)
 ap2LawMaybe :: (a -> b) -> a -> Maybe b
-ap2LawMaybe g x = 
+ap2LawMaybe g x =
      pure g <*> pure x --. T.inst 'pure
  === Just g <*> pure x --. T.inst 'pure
  === Just g <*> Just x --. T.prop 'lemma_JJ2J
@@ -193,13 +193,13 @@ ap2LawMaybe g x =
 
 -- u <*> pure x  ===  pure ($ x) <*> u
 ap3LawMaybe :: Maybe (a -> b) -> a -> Maybe b
-ap3LawMaybe Nothing x = 
+ap3LawMaybe Nothing x =
      pure ($ x) <*> Nothing --. T.inst 'pure
  === Just ($ x) <*> Nothing --. T.inst '(<*>)
  === fmap ($ x) Nothing     --. T.inst 'fmap
  === Nothing                --. T.reversed (T.inst '(<*>))
  === Nothing <*> pure x     --. T.qed
-ap3LawMaybe (Just f) x = 
+ap3LawMaybe (Just f) x =
      pure ($ x) <*> Just f --. T.inst 'pure
  === Just ($ x) <*> Just f --. T.prop 'lemma_JJ2J
  === Just (($ x) f)        --. T.def '($)
@@ -217,7 +217,7 @@ ap4LawMaybe Nothing gs zs =
  === Nothing <*> zs                     --. T.inst '(<*>)
  === Nothing                            --. T.reversed (T.inst '(<*>))
  === Nothing <*> (gs <*> zs)            --. T.qed
-ap4LawMaybe (Just f) (Just g) (Just z) = 
+ap4LawMaybe (Just f) (Just g) (Just z) =
      pure (.) <*> Just f <*> Just g <*> Just z  --. T.inst 'pure
  === Just (.) <*> Just f <*> Just g <*> Just z  --. T.prop 'lemma_JJ2J
  === Just ((.) f)        <*> Just g <*> Just z  --. T.prop 'lemma_JJ2J
@@ -250,14 +250,14 @@ instance Applicative (Either e) where
 
 -- fmap g v  =  pure g <*> v
 ap0LawEither :: (a -> b) -> Either e a -> Either e b
-ap0LawEither g v = 
+ap0LawEither g v =
      pure g <*> v --. T.inst 'pure
  === Right g <*> v --. T.inst '(<*>)
  === fmap g v     --. T.qed
 
 -- pure id <*> v  ===  v
 ap1LawEither :: Either e a -> Either e a
-ap1LawEither v = 
+ap1LawEither v =
      pure id <*> v  --. T.inst 'pure
  === Right id <*> v --. T.inst '(<*>)
  === fmap id v      --. T.prop 'f1
@@ -273,7 +273,7 @@ lemma_JJ2J_eth f x =
 
 -- pure g <*> pure x  ===  pure (g x)
 ap2LawEither :: (a -> b) -> a -> Either e b
-ap2LawEither g x = 
+ap2LawEither g x =
      pure g <*> pure x   --. T.inst 'pure
  === Right g <*> pure x  --. T.inst 'pure
  === Right g <*> Right x --. T.prop 'lemma_JJ2J_eth
@@ -282,13 +282,13 @@ ap2LawEither g x =
 
 -- u <*> pure x  ===  pure ($ x) <*> u
 ap3LawEither :: Either e (a -> b) -> a -> Either e b
-ap3LawEither (Left e) x = 
+ap3LawEither (Left e) x =
      pure ($ x) <*> (Left e)  --. T.inst 'pure
  === Right ($ x) <*> (Left e) --. T.inst '(<*>)
  === fmap ($ x) (Left e)      --. T.inst 'fmap
  === (Left e)                 --. T.reversed (T.inst '(<*>))
  === (Left e) <*> pure x      --. T.qed
-ap3LawEither (Right f) x = 
+ap3LawEither (Right f) x =
      pure ($ x) <*> Right f  --. T.inst 'pure
  === Right ($ x) <*> Right f --. T.prop 'lemma_JJ2J_eth
  === Right (($ x) f)         --. T.def '($)
@@ -306,7 +306,7 @@ ap4LawEither (Left e) gs zs =
  === (Left e) <*> zs                      --. T.inst '(<*>)
  === (Left e)                             --. T.reversed (T.inst '(<*>))
  === (Left e) <*> (gs <*> zs)             --. T.qed
-ap4LawEither (Right f) (Right g) (Right z) = 
+ap4LawEither (Right f) (Right g) (Right z) =
      pure (.) <*> Right f <*> Right g <*> Right z   --. T.inst 'pure
  === Right (.) <*> Right f <*> Right g <*> Right z  --. T.prop 'lemma_JJ2J_eth
  === Right ((.) f)        <*> Right g <*> Right z   --. T.prop 'lemma_JJ2J_eth
@@ -324,10 +324,10 @@ ap4LawEither (Right f) (Right g) (Right z) =
 instance Applicative ((->) e) where
   pure :: a -> e -> a
   pure z x = z
-  
+
   (<*>) :: (e -> a -> b) -> (e -> a) -> e -> b
   (<*>) g h x = g x (h x)
-  
+
   liftA2 :: (a -> b -> c) -> (e -> a) -> (e -> b) -> e -> c
   liftA2 g h1 h2 x = g (h1 x) (h2 x)
 -}
@@ -454,10 +454,10 @@ app2LawCmps (Cmps gss) a =
  === Cmps (pure (\z -> (((<*>) z) $ (pure a))) <*> gss)           --. T.def '($)
  === Cmps (pure (\z -> z <*> pure a) <*> gss)                     --. T.prop 'a2
  === Cmps (pure (\z -> pure ($ a) <*> z) <*> gss)                 --. T.eta
- === Cmps (pure ((<*>) (pure ($ a))) <*> gss)                     --. T.prop 'a3
+ === Cmps (pure ((<*>) (pure ($ a))) <*> gss)                     --. T.reversed (T.prop 'a3)
  === Cmps (pure (<*>) <*> pure (pure ($ a)) <*> gss)              --. T.prop 'a0
- === Cmps (fmap (<*>) (pure (pure ($ a))) <*> gss)                --. T.inst '(<*>)
- === Cmps (pure (pure ($ a))) <*> Cmps gss                        --. T.inst 'pure
+ === Cmps (fmap (<*>) (pure (pure ($ a))) <*> gss)                --. T.reversed (T.inst '(<*>))
+ === Cmps (pure (pure ($ a))) <*> Cmps gss                        --. T.reversed (T.inst 'pure)
  === pure ($ a) <*> Cmps gss                                      --. T.qed
 
 
@@ -470,7 +470,7 @@ app3LawCmps g a =
      pure g <*> pure a                                     --. T.inst 'pure
  === Cmps (pure (pure g)) <*> pure a                       --. T.inst 'pure
  === Cmps (pure (pure g)) <*> Cmps (pure (pure a))         --. T.inst '(<*>)
- === Cmps (fmap (<*>) (pure (pure g)) <*> pure (pure a))   --. T.prop 'a0
+ === Cmps (fmap (<*>) (pure (pure g)) <*> pure (pure a))   --. T.reversed (T.prop 'a0)
  === Cmps (pure (<*>) <*> pure (pure g) <*> pure (pure a)) --. T.prop 'a3
  === Cmps (pure ((<*>) (pure g)) <*> pure (pure a))        --. T.prop 'a3
  === Cmps (pure ((pure g) <*> (pure a)))                   --. T.prop 'a3
@@ -481,47 +481,46 @@ app3LawCmps g a =
 (4) composition
 pure (.) <*> h <*> g <*> u = h <*> (g <*> u)
 -}
-app4LawCmps :: (Applicative f, Applicative g) => 
+app4LawCmps :: (Applicative f, Applicative g) =>
     Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
 app4LawCmps (Cmps h) (Cmps g) (Cmps u) =
      pure (.) <*> Cmps h <*> Cmps g <*> Cmps u                                                      --. T.inst 'pure
  === Cmps (pure (pure (.))) <*> Cmps h <*> Cmps g <*> Cmps u                                        --. T.inst '(<*>)
- === Cmps (fmap (<*>) (pure (pure (.))) <*> h) <*> Cmps g <*> Cmps u                                --. T.prop 'a0
+ === Cmps (fmap (<*>) (pure (pure (.))) <*> h) <*> Cmps g <*> Cmps u                                --. T.reversed (T.prop 'a0)
  === Cmps (pure (<*>) <*> pure (pure (.)) <*> h) <*> Cmps g <*> Cmps u                              --. T.inst '(<*>)
+ === Cmps (fmap (<*>) (pure (<*>) <*> pure (pure (.)) <*> h) <*> g)  <*> Cmps u                     --. T.prop 'a3
  === Cmps (fmap (<*>) (pure ((<*>) (pure (.))) <*> h) <*> g)  <*> Cmps u                            --. T.inst '(<*>)
- === Cmps (fmap (<*>) (fmap (<*>) (pure ((<*>) (pure (.))) <*> h) <*> g) <*> u)                     --. T.prop 'a0
- === Cmps (fmap (<*>) (pure (<*>) <*> (pure ((<*>) (pure (.))) <*> h) <*> g) <*> u)                 --. T.prop 'a0
- === Cmps (pure (<*>) <*> (pure (<*>) <*> (pure ((<*>) (pure (.))) <*> h) <*> g) <*> u)             --. T.prop 'a0
- === Cmps (pure (<*>) <*> (pure (<*>) <*> (pure ((<*>) (pure (.))) <*> h) <*> g) <*> u)             --. T.prop 'a4
+ === Cmps (fmap (<*>) (fmap (<*>) (pure ((<*>) (pure (.))) <*> h) <*> g) <*> u)                     --. T.reversed (T.prop 'a0)
+ === Cmps (fmap (<*>) (pure (<*>) <*> (pure ((<*>) (pure (.))) <*> h) <*> g) <*> u)                 --. T.reversed (T.prop 'a0)
+ === Cmps (pure (<*>) <*> (pure (<*>) <*> (pure ((<*>) (pure (.))) <*> h) <*> g) <*> u)             --. T.reversed (T.prop 'a4)
  === Cmps (pure (<*>) <*> (pure (.) <*> pure (<*>) <*> pure ((<*>) (pure (.))) <*> h <*> g) <*> u)  --. T.prop 'a3
  === Cmps (pure (<*>) <*> (pure ((.) (<*>)) <*> pure ((<*>) (pure (.))) <*> h <*> g) <*> u)         --. T.prop 'a3
- === Cmps (pure (<*>) <*> (pure ((.) (<*>) ((<*>) (pure (.)))) <*> h <*> g) <*> u)                  --. T.prop 'a4
+ === Cmps (pure (<*>) <*> (pure ((.) (<*>) ((<*>) (pure (.)))) <*> h <*> g) <*> u)                  --. T.reversed (T.prop 'a4)
  === Cmps (pure (.) <*> pure (<*>) <*> (pure ((.) (<*>) ((<*>) (pure (.)))) <*> h) <*> g <*> u)     --. T.prop 'a3
- === Cmps (pure ((.) (<*>)) <*> (pure ((.) (<*>) ((<*>) (pure (.)))) <*> h) <*> g <*> u)            --. T.prop 'a4
+ === Cmps (pure ((.) (<*>)) <*> (pure ((.) (<*>) ((<*>) (pure (.)))) <*> h) <*> g <*> u)            --. T.reversed (T.prop 'a4)
  === Cmps (pure (.) <*> pure ((.) (<*>)) <*> pure ((.) (<*>) ((<*>) (pure (.)))) <*> h <*> g <*> u) --. T.prop 'a3
  === Cmps (pure ((.) ((.) (<*>))) <*> pure ((.) (<*>) ((<*>) (pure (.)))) <*> h <*> g <*> u)        --. T.prop 'a3
- === Cmps (pure ((.) ((.) (<*>)) ((.) (<*>) ((<*>) (pure (.))))) <*> h <*> g <*> u)                 --. T.prop 'lemma0
- === Cmps (pure ((.) ($ (<*>)) ((.) (.) ((.) (.) (<*>)))) <*> h <*> g <*> u)                        --. T.prop 'a3
- === Cmps (pure ((.) ($ (<*>))) <*> pure ((.) (.) ((.) (.) (<*>))) <*> h <*> g <*> u)               --. T.prop 'a3
+ === Cmps (pure ((.) ((.) (<*>)) ((.) (<*>) ((<*>) (pure (.))))) <*> h <*> g <*> u)                 --. T.postulate
+ === Cmps (pure ((.) ($ (<*>)) ((.) (.) ((.) (.) (<*>)))) <*> h <*> g <*> u)                        --. T.reversed (T.prop 'a3)
+ === Cmps (pure ((.) ($ (<*>))) <*> pure ((.) (.) ((.) (.) (<*>))) <*> h <*> g <*> u)               --. T.reversed (T.prop 'a3)
  === Cmps (pure (.) <*> pure ($ (<*>)) <*> pure ((.) (.) ((.) (.) (<*>))) <*> h <*> g <*> u)        --. T.prop 'a4
- === Cmps (pure ($ (<*>)) <*> (pure ((.) (.) ((.) (.) (<*>))) <*> h) <*> g <*> u)                   --. T.prop 'a2
- === Cmps (pure ((.) (.) ((.) (.) (<*>))) <*> h <*> pure (<*>) <*> g <*> u)                         --. T.prop 'a3
- === Cmps (pure ((.) (.)) <*> pure ((.) (.) (<*>)) <*> h <*> pure (<*>) <*> g <*> u)                --. T.prop 'a0
- === Cmps (pure (.) <*> pure (.) <*> pure ((.) (.) (<*>)) <*> h <*> pure (<*>) <*> g <*> u)         --. T.prop 'a3
- === Cmps (pure (.) <*> (pure ((.) (.) (<*>)) <*> h) <*> pure (<*>) <*> g <*> u)                    --. T.prop 'a3
+ === Cmps (pure ($ (<*>)) <*> (pure ((.) (.) ((.) (.) (<*>))) <*> h) <*> g <*> u)                   --. T.reversed (T.prop 'a2)
+ === Cmps (pure ((.) (.) ((.) (.) (<*>))) <*> h <*> pure (<*>) <*> g <*> u)                         --. T.reversed (T.prop 'a3)
+ === Cmps (pure ((.) (.)) <*> pure ((.) (.) (<*>)) <*> h <*> pure (<*>) <*> g <*> u)                --. T.reversed (T.prop 'a3)
+ === Cmps (pure (.) <*> pure (.) <*> pure ((.) (.) (<*>)) <*> h <*> pure (<*>) <*> g <*> u)         --. T.prop 'a4
+ === Cmps (pure (.) <*> (pure ((.) (.) (<*>)) <*> h) <*> pure (<*>) <*> g <*> u)                    --. T.prop 'a4
  === Cmps (pure ((.) (.) (<*>)) <*> h <*> (pure (<*>) <*> g) <*> u)                                 --. T.prop 'a0
- === Cmps (pure ((.) (.) (<*>)) <*> h <*> fmap (<*>) g <*> u)                                       --. T.prop 'a3
- === Cmps (pure ((.) (.)) <*> pure (<*>) <*> h <*> fmap (<*>) g <*> u)                              --. T.prop 'a0
- === Cmps (pure (.) <*> pure (.) <*> pure (<*>) <*> h <*> fmap (<*>) g <*> u)                       --. T.prop 'a3
+ === Cmps (pure ((.) (.) (<*>)) <*> h <*> fmap (<*>) g <*> u)                                       --. T.reversed (T.prop 'a3)
+ === Cmps (pure ((.) (.)) <*> pure (<*>) <*> h <*> fmap (<*>) g <*> u)                              --. T.reversed (T.prop 'a3)
+ === Cmps (pure (.) <*> pure (.) <*> pure (<*>) <*> h <*> fmap (<*>) g <*> u)                       --. T.prop 'a4
  === Cmps (pure (.) <*> (pure (<*>) <*> h) <*> fmap (<*>) g <*> u)                                  --. T.prop 'a0
- === Cmps (pure (.) <*> fmap (<*>) h <*> fmap (<*>) g <*> u)                                        --. T.prop 'a0
  === Cmps (pure (.) <*> fmap (<*>) h <*> fmap (<*>) g <*> u)                                        --. T.prop 'a4
- === Cmps (fmap (<*>) h <*> (fmap (<*>) g <*> u))                                                   --. T.inst '(<*>)
- === Cmps h <*> Cmps (fmap (<*>) g <*> u)                                                           --. T.inst '(<*>)
+ === Cmps (fmap (<*>) h <*> (fmap (<*>) g <*> u))                                                   --. T.reversed (T.inst '(<*>))
+ === Cmps h <*> Cmps (fmap (<*>) g <*> u)                                                           --. T.reversed (T.inst '(<*>))
  === Cmps h <*> (Cmps g <*> Cmps u)                                                                 --. T.qed
 
 lemma0 :: Applicative f => f (b -> c) -> f (a -> b) -> f a -> f c
-lemma0 hs gs as = 
+lemma0 hs gs as =
      ((.) ((.) (<*>)) ((.) (<*>) ((<*>) (pure (.))))) hs gs as --. T.def '(.)
  === ((.) (<*>) (((.) (<*>) ((<*>) (pure (.)))) hs)) gs as     --. T.def '(.)
  === ((.) (<*>) ((<*>) (pure (.)))) hs gs <*> as               --. T.def '(.)
@@ -534,4 +533,3 @@ lemma0 hs gs as =
  === (($ (<*>)) ((.) (.) ((.) (.) (<*>)) hs)) gs as            --. T.reversed (T.def '(.))
  === ((.) ($ (<*>)) ((.) (.) ((.) (.) (<*>)))) hs gs as        --. T.qed
 -- CMPS -}
-

@@ -12,40 +12,40 @@ fmapFREE fm g h :: Functor f => (forall a1 b1. (a1 -> b1) -> f a1 -> f b1) -> (b
 f2fromf1 g h :: Functor f => (b -> c) -> (a -> b) -> f a -> f c
     (.) (fmap g) (fmap h)
     ==> fmap ((.) g h)
-functor1LawMaybe ds_d1AWo :: Maybe a -> Maybe a
+functor1LawMaybe ds_d1AXM :: Maybe a -> Maybe a
     fmap id Nothing
     ==> Nothing
     fmap id (Just a)
     ==> Just a
-functor2LawMaybe g h ds_d1AWg :: (b -> c) -> (a -> b) -> Maybe a -> Maybe c
+functor2LawMaybe g h ds_d1AXE :: (b -> c) -> (a -> b) -> Maybe a -> Maybe c
     (.) (fmap g) (fmap h) Nothing
     ==> fmap ((.) g h) Nothing
     (.) (fmap g) (fmap h) (Just a)
     ==> fmap ((.) g h) (Just a)
-functor1LawList ds_d1AW5 :: [a] -> [a]
+functor1LawList ds_d1AXt :: [a] -> [a]
     fmap id []
     ==> []
     fmap id ((:) x xs)
     ==> (:) x xs
-functor2LawList g h ds_d1AVM :: (b -> c) -> (a -> b) -> [a] -> [c]
+functor2LawList g h ds_d1AXa :: (b -> c) -> (a -> b) -> [a] -> [c]
     (.) (fmap g) (fmap h) []
     ==> fmap ((.) g h) []
     (.) (fmap g) (fmap h) ((:) x xs)
     ==> fmap ((.) g h) ((:) x xs)
-functor1LawEither ds_d1AVF :: Either e a -> Either e a
+functor1LawEither ds_d1AX3 :: Either e a -> Either e a
     fmap id (Left e)
     ==> Left e
     fmap id (Right a)
     ==> Right a
-functor2LawEither g h ds_d1AVs :: (b -> c) -> (a -> b) -> Either e a -> Either e c
+functor2LawEither g h ds_d1AWQ :: (b -> c) -> (a -> b) -> Either e a -> Either e c
     (.) (fmap g) (fmap h) (Left e)
     ==> fmap ((.) g h) (Left e)
     (.) (fmap g) (fmap h) (Right a)
     ==> fmap ((.) g h) (Right a)
-functor1LawPair ds_d1AVr :: (s, a) -> (s, a)
+functor1LawPair ds_d1AWP :: (s, a) -> (s, a)
     fmap id ((,) s a)
     ==> (,) s a
-functor2LawPair g h ds_d1AVq :: (b -> c) -> (a -> b) -> (s, a) -> (s, c)
+functor2LawPair g h ds_d1AWO :: (b -> c) -> (a -> b) -> (s, a) -> (s, c)
     (.) (fmap g) (fmap h) ((,) s a)
     ==> fmap ((.) g h) ((,) s a)
 functor1LawArrow f :: (e -> a) -> e -> a
@@ -54,25 +54,16 @@ functor1LawArrow f :: (e -> a) -> e -> a
 functor2LawArrow g h f :: (b -> c) -> (a -> b) -> (e -> a) -> e -> c
     (.) (fmap g) (fmap h) f
     ==> fmap ((.) g h) f
-functor1LawCmps ds_d1AWN :: (Functor f, Functor g) => Cmps f g b -> Cmps f g b
-    fmap id ds_d1AWN
-    ==> ds_d1AWN
-functor2LawCmps h1 h2 ds_d1AWx :: (Functor f, Functor g) => (b -> c) -> (a -> b) -> Cmps f g a -> Cmps f g c
-    (.) (fmap h1) (fmap h2) ds_d1AWx
-    ==> fmap ((.) h1 h2) ds_d1AWx
-functor1LawState ds_d1AVe :: State s b -> State s b
-    fmap id ds_d1AVe
-    ==> ds_d1AVe
-    error: Applied expression not a function call!
-           Got: case (ds_d1AVe
-                 `cast` (N:State <s_a1Akh>_R <b_a1Aki>_R
-                         :: State s_a1Akh b_a1Aki ~R# (s_a1Akh -> (s_a1Akh, b_a1Aki))))
-                  s_a1A54
-           of
-           { (s'_a1A55, a_a1A56) ->
-           (s'_a1A55, id @b_a1Aki a_a1A56)
-           }
+functor1LawCmps ds_d1AYb :: (Functor f, Functor g) => Cmps f g b -> Cmps f g b
+    fmap id ds_d1AYb
+    ==> ds_d1AYb
+functor2LawCmps h1 h2 ds_d1AXV :: (Functor f, Functor g) => (b -> c) -> (a -> b) -> Cmps f g a -> Cmps f g c
+    (.) (fmap h1) (fmap h2) ds_d1AXV
+    ==> fmap ((.) h1 h2) ds_d1AXV
+functor1LawState ds_d1AWC :: State s b -> State s b
+    fmap id ds_d1AWC
+    ==> ds_d1AWC
 functor2LawState g h f :: (b -> c) -> (a -> b) -> (e -> a) -> e -> c
     (.) (fmap g) (fmap h) f
     ==> fmap ((.) g h) f
-proved: 17, failed: 1
+proved: 18, failed: 0

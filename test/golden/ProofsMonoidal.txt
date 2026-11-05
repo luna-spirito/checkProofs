@@ -10,30 +10,30 @@ isoTriple :: ((a, b), c) -> ((a, b), c)
     (.) r2l l2r
     ==> id
     error: Error in analyzeEtaConv:
-           \ (ds_d2g8d :: ((a_a2es7, b_a2es8), c_a2es9)) ->
-             case ds_d2g8d of { (ds_d2g8f, c_a2dIO) ->
-             case ds_d2g8f of { (a_a2dIM, b_a2dIN) ->
-             . @(a_a2es7, (b_a2es8, c_a2es9))
-               @((a_a2es7, b_a2es8), c_a2es9)
-               @((a_a2es7, b_a2es8), c_a2es9)
-               (r2l @a_a2es7 @b_a2es8 @c_a2es9)
-               (l2r @a_a2es7 @b_a2es8 @c_a2es9)
-               ((a_a2dIM, b_a2dIN), c_a2dIO)
+           \ (ds_d2gaw :: ((a_a2euq, b_a2eur), c_a2eus)) ->
+             case ds_d2gaw of { (ds_d2gay, c_a2dL7) ->
+             case ds_d2gay of { (a_a2dL5, b_a2dL6) ->
+             . @(a_a2euq, (b_a2eur, c_a2eus))
+               @((a_a2euq, b_a2eur), c_a2eus)
+               @((a_a2euq, b_a2eur), c_a2eus)
+               (r2l @a_a2euq @b_a2eur @c_a2eus)
+               (l2r @a_a2euq @b_a2eur @c_a2eus)
+               ((a_a2dL5, b_a2dL6), c_a2dL7)
              }
              }
 isoTriple' :: (a, (b, c)) -> (a, (b, c))
     (.) l2r r2l
     ==> id
     error: Error in analyzeEtaConv:
-           \ (ds_d2g8v :: (a_a2eu1, (b_a2eu2, c_a2eu3))) ->
-             case ds_d2g8v of { (a_a2dJ5, ds_d2g8x) ->
-             case ds_d2g8x of { (b_a2dJ6, c_a2dJ7) ->
-             . @((a_a2eu1, b_a2eu2), c_a2eu3)
-               @(a_a2eu1, (b_a2eu2, c_a2eu3))
-               @(a_a2eu1, (b_a2eu2, c_a2eu3))
-               (l2r @a_a2eu1 @b_a2eu2 @c_a2eu3)
-               (r2l @a_a2eu1 @b_a2eu2 @c_a2eu3)
-               (a_a2dJ5, (b_a2dJ6, c_a2dJ7))
+           \ (ds_d2gaO :: (a_a2ewk, (b_a2ewl, c_a2ewm))) ->
+             case ds_d2gaO of { (a_a2dLo, ds_d2gaQ) ->
+             case ds_d2gaQ of { (b_a2dLp, c_a2dLq) ->
+             . @((a_a2ewk, b_a2ewl), c_a2ewm)
+               @(a_a2ewk, (b_a2ewl, c_a2ewm))
+               @(a_a2ewk, (b_a2ewl, c_a2ewm))
+               (l2r @a_a2ewk @b_a2ewl @c_a2ewm)
+               (r2l @a_a2ewk @b_a2ewl @c_a2ewm)
+               (a_a2dLo, (b_a2dLp, c_a2dLq))
              }
              }
 ml3 as bs cs :: Monoidal f => f a -> f b -> f c -> f ((a, b), c)
@@ -44,21 +44,21 @@ ml3' as bs cs :: Monoidal f => f a -> f b -> f c -> f (a, (b, c))
     ==> fmap l2r ((*&*) ((*&*) as bs) cs)
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
 ml4 g h as bs :: Monoidal f => (a1 -> a2) -> (b1 -> b2) -> f a1 -> f b1 -> f (a2, b2)
-    fmap (\ ds_d2g7K -> case ds_d2g7K of { (,) x y -> (,) (g x) (h y) }) ((*&*) as bs)
+    fmap (\ ds_d2ga3 -> case ds_d2ga3 of { (,) x y -> (,) (g x) (h y) }) ((*&*) as bs)
     ==> fmap h bs
-mono1LawMaybe ds_d2gbh :: Maybe a -> Maybe a
+mono1LawMaybe ds_d2gdA :: Maybe a -> Maybe a
     fmap snd ((*&*) unit Nothing)
     ==> Just x
     error: Applied function_id does not match comment:
             Expected: ProofsMonoidal.*&*
             Got     : fmap
-mono2LawMaybe ds_d2gbI :: Maybe a -> Maybe a
+mono2LawMaybe ds_d2ge1 :: Maybe a -> Maybe a
     fmap fst ((*&*) Nothing unit)
     ==> Just x
     error: Applied function_id does not match comment:
             Expected: ProofsMonoidal.*&*
             Got     : fmap
-mono3LawMaybe ds_d2g8T bs cs :: Maybe a -> Maybe b -> Maybe c -> Maybe ((a, b), c)
+mono3LawMaybe ds_d2gbc bs cs :: Maybe a -> Maybe b -> Maybe c -> Maybe ((a, b), c)
     fmap r2l ((*&*) Nothing ((*&*) bs cs))
     ==> Just c
     error: Function definition not found for:
@@ -72,17 +72,17 @@ monLaw2 as :: Applicative f => f b -> f b
     ==> as
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a3`
 lemmaML2 :: c -> c
-    (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2gc9 ds_d2gca -> (,) ds_d2gc9 ds_d2gca))
+    (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2ges ds_d2get -> (,) ds_d2ges ds_d2get))
     ==> id
     error: Applied function_id does not match comment:
             Expected: ProofBase.id
-            Got     : x_a2dJW
+            Got     : x_a2dMf
 lemmaML3' :: a1 -> a2 -> a3 -> (a1, (a2, a3))
-    (.) (\ v_B2 -> ($) v_B2 (\ ds_d2g73 ds_d2g74 -> (,) ds_d2g73 ds_d2g74)) ((.) (.) ((.) (.) (\ ds_d2g75 ds_d2g76 -> (,) ds_d2g75 ds_d2g76)))
+    (.) (\ v_B2 -> ($) v_B2 (\ ds_d2g9m ds_d2g9n -> (,) ds_d2g9m ds_d2g9n)) ((.) (.) ((.) (.) (\ ds_d2g9o ds_d2g9p -> (,) ds_d2g9o ds_d2g9p)))
     ==> \ x -> genR x
 lemmaML3'' :: a1 -> a2 -> a3 -> ((a1, a2), a3)
-    (.) ((.) (\ ds_d2g6T ds_d2g6U -> (,) ds_d2g6T ds_d2g6U)) (\ ds_d2g6V ds_d2g6W -> (,) ds_d2g6V ds_d2g6W)
-    ==> \ x y ds_d2g72 -> (,) ((,) x y) ds_d2g72
+    (.) ((.) (\ ds_d2g9c ds_d2g9d -> (,) ds_d2g9c ds_d2g9d)) (\ ds_d2g9e ds_d2g9f -> (,) ds_d2g9e ds_d2g9f)
+    ==> \ x y ds_d2g9l -> (,) ((,) x y) ds_d2g9l
 lemmaML3''' :: a -> b -> c -> ((a, b), c)
     (.) ((.) ((.) r2l)) genR
     ==> \ x y z -> r2l ((,) x ((,) y z))
@@ -111,10 +111,10 @@ lemmaAL0 g :: (b -> c) -> (a, b) -> c
     ==> \ p -> g (snd p)
     error: Error in analyzeEtaConv:
            uncurry
-             @a_a2fOA
-             @b_a2fOy
-             @c_a2fOz
-             (const @(b_a2fOy -> c_a2fOz) @a_a2fOA g_a2dLm)
+             @a_a2fQT
+             @b_a2fQR
+             @c_a2fQS
+             (const @(b_a2fQR -> c_a2fQS) @a_a2fQT g_a2dNF)
 appLaw0 g as :: Monoidal f => (a -> b) -> f a -> f b
     ap' (pure' g) as
     ==> fmap g (fmap snd ((*&*) unit as))
@@ -123,20 +123,20 @@ lemmaAL2 a :: p -> (p -> c, b) -> c
     uncurry (\ v_B2 -> (.) v_B2 (const a))
     ==> \ p -> fst p a
     error: No difference.
-             cntr_expr: uncurry @(p_a2fRV -> c_a2fRW) @b_a2fRX @c_a2fRW
-                  expr: uncurry @(p_a2fRV -> c_a2fRW) @b_a2fRX @c_a2fRW
+             cntr_expr: uncurry @(p_a2fUe -> c_a2fUf) @b_a2fUg @c_a2fUf
+                  expr: uncurry @(p_a2fUe -> c_a2fUf) @b_a2fUg @c_a2fUf
            No difference.
-             cntr_expr: . @p_a2fRV @c_a2fRW @b_a2fRX
-                  expr: . @p_a2fRV @c_a2fRW @b_a2fRX
+             cntr_expr: . @p_a2fUe @c_a2fUf @b_a2fUg
+                  expr: . @p_a2fUe @c_a2fUf @b_a2fUg
            No difference.
-             cntr_expr: f_a2dLv
+             cntr_expr: f_a2dNO
                   expr: v_B2
            No difference.
-             cntr_expr: const @p_a2fRV @b_a2fRX
-                  expr: const @p_a2fRV @b_a2fRX
+             cntr_expr: const @p_a2fUe @b_a2fUg
+                  expr: const @p_a2fUe @b_a2fUg
            No difference.
-             cntr_expr: a_a2dLt
-                  expr: a_a2dLt
+             cntr_expr: a_a2dNM
+                  expr: a_a2dNM
 appLaw2 gs a :: Monoidal f => f (a -> b) -> a -> f b
     ap' gs (pure' a)
     ==> fmap (\ v_B2 -> ($) v_B2 a) gs
@@ -146,45 +146,45 @@ lemmaAL3 g a :: (a -> b) -> a -> x -> b
     ==> \ x -> const (g a) x
     error: Applied function_id does not match comment:
             Expected: ProofBase.const
-            Got     : g_a2dLN
+            Got     : g_a2dO6
 appLaw3 g a :: Monoidal f => (a -> b) -> a -> f b
     ap' (pure' g) (pure' a)
     ==> fmap (const (g a)) unit
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a0`
 lLemma :: ((b -> c, a -> b), a) -> c
     uncurry (uncurry (.))
-    ==> \ ds_d2gaE -> case ds_d2gaE of { (,) ds_d2gaG a -> case ds_d2gaG of { (,) g h -> (.) g h a } }
+    ==> \ ds_d2gcX -> case ds_d2gcX of { (,) ds_d2gcZ a -> case ds_d2gcZ of { (,) g h -> (.) g h a } }
     error: Error in analyzeEtaConv:
            uncurry
-             @(b_a2fab -> c_a2fac, a_a2fad -> b_a2fab)
-             @a_a2fad
-             @c_a2fac
+             @(b_a2fcu -> c_a2fcv, a_a2fcw -> b_a2fcu)
+             @a_a2fcw
+             @c_a2fcv
              (uncurry
-                @(b_a2fab -> c_a2fac)
-                @(a_a2fad -> b_a2fab)
-                @(a_a2fad -> c_a2fac)
-                (. @b_a2fab @c_a2fac @a_a2fad))
+                @(b_a2fcu -> c_a2fcv)
+                @(a_a2fcw -> b_a2fcu)
+                @(a_a2fcw -> c_a2fcv)
+                (. @b_a2fcu @c_a2fcv @a_a2fcw))
 rLemma :: ((b -> c, a -> b), a) -> c
     (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
-    ==> \ ds_d2gaZ -> case ds_d2gaZ of { (,) ds_d2gb1 a -> case ds_d2gb1 of { (,) g h -> (.) g apP ((,) h a) } }
+    ==> \ ds_d2gdi -> case ds_d2gdi of { (,) ds_d2gdk a -> case ds_d2gdk of { (,) g h -> (.) g apP ((,) h a) } }
     error: Error in analyzeEtaConv:
-           . @(b_a2fbs -> c_a2fbt, (a_a2fbu -> b_a2fbs, a_a2fbu))
-             @c_a2fbt
-             @((b_a2fbs -> c_a2fbt, a_a2fbu -> b_a2fbs), a_a2fbu)
+           . @(b_a2fdL -> c_a2fdM, (a_a2fdN -> b_a2fdL, a_a2fdN))
+             @c_a2fdM
+             @((b_a2fdL -> c_a2fdM, a_a2fdN -> b_a2fdL), a_a2fdN)
              (uncurry
-                @(b_a2fbs -> c_a2fbt)
-                @(a_a2fbu -> b_a2fbs, a_a2fbu)
-                @c_a2fbt
-                (\ (v_B2 :: b_a2fbs -> c_a2fbt) ->
-                   . @b_a2fbs
-                     @c_a2fbt
-                     @(a_a2fbu -> b_a2fbs, a_a2fbu)
+                @(b_a2fdL -> c_a2fdM)
+                @(a_a2fdN -> b_a2fdL, a_a2fdN)
+                @c_a2fdM
+                (\ (v_B2 :: b_a2fdL -> c_a2fdM) ->
+                   . @b_a2fdL
+                     @c_a2fdM
+                     @(a_a2fdN -> b_a2fdL, a_a2fdN)
                      v_B2
-                     (apP @a_a2fbu @b_a2fbs)))
-             (l2r @(b_a2fbs -> c_a2fbt) @(a_a2fbu -> b_a2fbs) @a_a2fbu)
+                     (apP @a_a2fdN @b_a2fdL)))
+             (l2r @(b_a2fdL -> c_a2fdM) @(a_a2fdN -> b_a2fdL) @a_a2fdN)
 lrLemma :: ((b -> c, a -> b), a) -> c
     uncurry (uncurry (.))
-    ==> \ ds_d2gb8 -> case ds_d2gb8 of { (,) ds_d2gba a -> case ds_d2gba of { (,) g h -> g (h a) } }
+    ==> \ ds_d2gdr -> case ds_d2gdr of { (,) ds_d2gdt a -> case ds_d2gdt of { (,) g h -> g (h a) } }
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lLemma`
 appLaw4' gs hs as :: Monoidal f => f (b -> c) -> f (a -> b) -> f a -> f c
     ap' (ap' (ap' (pure' (.)) gs) hs) as

@@ -12,12 +12,12 @@ monad3LawArrow f k k' :: (d -> a) -> (a -> d -> b) -> (b -> d -> c) -> d -> c
 monad1LawEither a k :: a -> (a -> Either e b) -> Either e b
     (>>=) (return a) k
     ==> k a
-monad2LawEither ds_dYVB :: Either e b -> Either e b
+monad2LawEither ds_dYX8 :: Either e b -> Either e b
     (>>=) (Left e) return
     ==> Left e
     (>>=) (Right a) return
     ==> Right a
-monad3LawEither ds_dYVt k k' :: Either e a -> (a -> Either e b) -> (b -> Either e c) -> Either e c
+monad3LawEither ds_dYX0 k k' :: Either e a -> (a -> Either e b) -> (b -> Either e c) -> Either e c
     (>>=) (Left e) (\ x -> (>>=) (k x) k')
     ==> (>>=) ((>>=) (Left e) k) k'
     (>>=) (Right a) (\ x -> (>>=) (k x) k')
