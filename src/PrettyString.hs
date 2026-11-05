@@ -11,17 +11,13 @@ module PrettyString (prettyString, prettyStringReport) where
 import GHC.Utils.Outputable
     ( Outputable(..),
       IsLine((<+>), text),
-      doubleQuotes,
-      integer,
       nest,
-      parens,
       showSDocUnsafe,
       IsDoc(($$)) )
 
 import Data.List (intercalate, sort, sortOn)
 
 import AstInfo
-import ProofBase ( RewriteN(..), TacticN(..) )
 
 
 
@@ -31,42 +27,8 @@ instance Outputable Conversion where
       $$ nest 2 (
            text "lhs:"  <+> ppr (cn_lhs c)
         $$ text "rhs:"  <+> ppr (cn_rhs c)
-        $$ text "info:" <+> ppr (cn_info c)
+        $$ text "ann:"  <+> ppr (cn_ann c)
       )
-
-instance Outputable (RewriteN NameRef) where
-  ppr rewrite =
-    case rewrite of
-      Def name ->
-        text "Def " <+> doubleQuotes (text (show name))
-      Prop name ->
-        text "Prop" <+> doubleQuotes (text (show name))
-      Inst name ->
-        text "Inst" <+> doubleQuotes (text (show name))
-      Beta ->
-        text "Beta"
-      Eta ->
-        text "Eta "
-      DefRec name depth ->
-        text "DefRec"
-          <+> doubleQuotes (text (show name))
-          <+> parens (text "depth =" <+> integer depth)
-      Custom name ->
-        text "Custom"
-          <+> doubleQuotes (text (show name))
-
-
-instance Outputable (TacticN NameRef) where
-  ppr sideInfo =
-    case sideInfo of
-      L expr ->
-        text "L" <+> ppr expr
-      R expr ->
-        text "R" <+> ppr expr
-      QED ->
-        text "QED"
-      Postulate ->
-        text "Postulate"
 
 
 

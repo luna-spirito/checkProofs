@@ -1,6 +1,7 @@
 {-# LANGUAGE TemplateHaskellQuotes #-}
 module ProofsMonad where
 import ProofBase
+import Tactic qualified as T
 -- import Compose (composeAssoc, composeLeftNeutral)  -- Нужно только для пруфчекенга, живет в комментариях
 
 import Prelude hiding ((.), id, ($), const, flip, Monad(..), map, concat, foldr, (++))
@@ -21,18 +22,18 @@ m >>= k >>= k'  ===  m >>= \x -> k x >>= k'  -- 3 Monad Law
 -- postulates (это не доказывается, а является частью определения монады)
 m1 :: Monad m => a -> (a -> m b) -> m b
 m1 a k =
-     (return a >>= k) --. Postulate
- === k a              --. QED
+     (return a >>= k) --. T.postulate
+ === k a              --. T.qed
 
 m2 :: Monad m => m a -> m a
 m2 m =
-     (m >>= return)    --. Postulate
- === m                 --. QED
+     (m >>= return)    --. T.postulate
+ === m                 --. T.qed
 
 m3 :: Monad m => m a -> (a -> m b) -> (b -> m c) -> m c
 m3 m k k' =
-     (m >>= k >>= k')         --. Postulate
- === (m >>= \x -> k x >>= k') --. QED
+     (m >>= k >>= k')         --. T.postulate
+ === (m >>= \x -> k x >>= k') --. T.qed
 
 {-
 Покажите, что каждая монада - это функтор. 
@@ -51,28 +52,28 @@ forall xs. liftM id m == m
 -}
 theoremFunctor1 :: Monad m => m b -> m b
 theoremFunctor1 m =
-      liftM id m                    --. L (Def  'liftM)
-  === (m >>= return . id)           --. L (Def  '(.))
-  === (m >>= \x -> return (id x))   --. L (Def  'id)
-  === (m >>= \x -> return x)        --. L Eta
-  === (m >>= return)                --. L (Prop 'm2)
-  === m                             --. QED
+      liftM id m                    --. T.def 'liftM
+  === (m >>= return . id)           --. T.def '(.)
+  === (m >>= \x -> return (id x))   --. T.def 'id
+  === (m >>= \x -> return x)        --. T.eta
+  === (m >>= return)                --. T.prop 'm2
+  === m                             --. T.qed
 {-
 2 Functor law
 forall f g m. liftM (f . g) m == liftM f (liftM g m)
 -}
 theoremFunctor2 :: Monad m => (b -> c) -> (a -> b) -> m a -> m c
 theoremFunctor2 f g m =
-      liftM f (liftM g m)                           --. L (Def  'liftM)
-  === liftM f (m >>= return . g)                    --. L (Def  'liftM)
-  === ((m >>= return . g) >>= return . f)           --. L (Prop 'm3)
-  === (m >>= \x -> (return . g) x >>= return . f)   --. L (Def  '(.))
-  === (m >>= \x -> return (g x) >>= return . f)     --. L (Prop 'm1)
-  === (m >>= \x -> (return . f) (g x))              --. R (Def  '(.))
-  === (m >>= \x -> ((return . f) . g) x)            --. L Eta
-  === (m >>= (return . f) . g)                      --. Postulate -- [Compose.composeAssoc]
-  === (m >>= return . (f . g))                      --. R (Def  'liftM)
-  === (liftM (f . g) m)                             --. QED
+      liftM f (liftM g m)                           --. T.def 'liftM
+  === liftM f (m >>= return . g)                    --. T.def 'liftM
+  === ((m >>= return . g) >>= return . f)           --. T.prop 'm3
+  === (m >>= \x -> (return . g) x >>= return . f)   --. T.def '(.)
+  === (m >>= \x -> return (g x) >>= return . f)     --. T.prop 'm1
+  === (m >>= \x -> (return . f) (g x))              --. T.reversed (T.def '(.))
+  === (m >>= \x -> ((return . f) . g) x)            --. T.eta
+  === (m >>= (return . f) . g)                      --. T.postulate -- [Compose.composeAssoc]
+  === (m >>= return . (f . g))                      --. T.reversed (T.def 'liftM)
+  === (liftM (f . g) m)                             --. T.qed
 
 
 -----------------------------------------------------------------------------------
@@ -92,10 +93,10 @@ forall g xs. liftM g xs == return g <*>.. xs
 -}
 theoremApplicative0 :: Monad m => (a -> b) -> m a -> m b
 theoremApplicative0 g xs =
-      return g <*>.. xs                --. L (Def  '(<*>..))
-  === (return g >>= \f -> liftM f xs)  --. L (Prop 'm1)
-  === (\f -> liftM f xs) g             --. L Beta
-  === liftM g xs                       --. QED
+      return g <*>.. xs                --. T.def '(<*>..)
+  === (return g >>= \f -> liftM f xs)  --. T.prop 'm1
+  === (\f -> liftM f xs) g             --. T.beta
+  === liftM g xs                       --. T.qed
 
 {-
 1 Applicative law (Identity)
@@ -103,11 +104,11 @@ forall xs. return id <*>.. xs  == xs
 -}
 theoremApplicative1 :: Monad m => m b -> m b
 theoremApplicative1 xs =
-      return id <*>.. xs                 --. L (Def  '(<*>..))
-  === (return id >>= \f -> liftM f xs)   --. L (Prop 'm1)
-  === (\f -> liftM f xs) id              --. L Beta
-  === liftM id xs                        --. L (Prop 'theoremFunctor1)
-  === xs                                 --. QED
+      return id <*>.. xs                 --. T.def '(<*>..)
+  === (return id >>= \f -> liftM f xs)   --. T.prop 'm1
+  === (\f -> liftM f xs) id              --. T.beta
+  === liftM id xs                        --. T.prop 'theoremFunctor1
+  === xs                                 --. T.qed
 
 {-
 2 Applicative law (Homomorphism)
@@ -115,13 +116,13 @@ forall g x. return g <*>.. return x == return (g x)
 -}
 theoremApplicative2 :: Monad m => (a -> b) ->  a -> m b
 theoremApplicative2 g x =
-      return g <*>.. return x                  --. L (Def  '(<*>..))
-  === (return g >>= \f -> liftM f (return x))  --. L (Prop 'm1)
-  === (\f -> liftM f (return x)) g             --. L Beta
-  === liftM g (return x)                       --. L (Def  'liftM)
-  === (return x >>= return . g)                --. L (Prop 'm1)
-  === (return . g) x                           --. L (Def  '(.))
-  === return (g x)                             --. QED
+      return g <*>.. return x                  --. T.def '(<*>..)
+  === (return g >>= \f -> liftM f (return x))  --. T.prop 'm1
+  === (\f -> liftM f (return x)) g             --. T.beta
+  === liftM g (return x)                       --. T.def 'liftM
+  === (return x >>= return . g)                --. T.prop 'm1
+  === (return . g) x                           --. T.def '(.)
+  === return (g x)                             --. T.qed
 
 
 {-
@@ -130,66 +131,66 @@ forall fs x. fs <*>.. return x  ===  return ($ x) <*>.. fs
 -}
 theoremApplicative3 :: Monad m => m (a -> b) -> a -> m b
 theoremApplicative3 fs x =
-      (fs <*>.. return x)           --. L (Prop 'lemma1_tha3)
-  === (fs >>= \f -> return (f x))   --. R (Prop 'lemma2_tha3)
-  === (return ($ x) <*>.. fs)       --. QED
+      (fs <*>.. return x)           --. T.prop 'lemma1_tha3
+  === (fs >>= \f -> return (f x))   --. T.reversed (T.prop 'lemma2_tha3)
+  === (return ($ x) <*>.. fs)       --. T.qed
 
 lemma1_tha3 :: Monad m => m (a -> b) -> a -> m b
 lemma1_tha3 fs x = -- left hand side transformation
-        (fs <*>.. return x)                       --. L (Def  '(<*>..))
-    === (fs >>= \f -> liftM f (return x))         --. L (Def  'liftM)
-    === (fs >>= \f -> return x >>= return . f)    --. L (Prop 'm1)
-    === (fs >>= \f -> (return . f) x)             --. L (Def  '(.))
-    === (fs >>= \f -> return (f x))               --. QED
+        (fs <*>.. return x)                       --. T.def '(<*>..)
+    === (fs >>= \f -> liftM f (return x))         --. T.def 'liftM
+    === (fs >>= \f -> return x >>= return . f)    --. T.prop 'm1
+    === (fs >>= \f -> (return . f) x)             --. T.def '(.)
+    === (fs >>= \f -> return (f x))               --. T.qed
 
 lemma2_tha3 :: Monad m => m (a -> b) -> a -> m b
 lemma2_tha3 fs x = -- right hand side transformation
-        (return ($ x) <*>.. fs)               --. L (Def  '(<*>..))
-    === (return ($ x) >>= \f -> liftM f fs)   --. L (Prop 'm1)
-    === (\f -> liftM f fs) ($ x)              --. L Beta
-    === (liftM ($ x) fs)                      --. L (Def  'liftM)
-    === (fs >>= return . ($ x))               --. L (Def  '(.))
-    === (fs >>= \f -> return (($ x) f))       --. L (Def  '($))
-    === (fs >>= \f -> return (f x))           --. QED
+        (return ($ x) <*>.. fs)               --. T.def '(<*>..)
+    === (return ($ x) >>= \f -> liftM f fs)   --. T.prop 'm1
+    === (\f -> liftM f fs) ($ x)              --. T.beta
+    === (liftM ($ x) fs)                      --. T.def 'liftM
+    === (fs >>= return . ($ x))               --. T.def '(.)
+    === (fs >>= \f -> return (($ x) f))       --. T.def '($)
+    === (fs >>= \f -> return (f x))           --. T.qed
 {-
 4 Applicative law (Composition)
 forall us vs xs. return (.) <*>.. us <*>.. vs <*>.. xs  ==  us <*>.. (vs <*>.. xs)
 -}
 theoremApplicative4 :: Monad m => m (b -> c) -> m (a -> b) -> m a -> m c
 theoremApplicative4 us vs xs =
-      (return (.) <*>.. us <*>.. vs <*>.. xs)      --. L (Prop 'lemma1_tha4)
-  === (us >>= \u -> vs >>= \v -> liftM (u . v) xs) --. R (Prop 'lemma2_tha4)
-  === (us <*>.. (vs <*>.. xs))                     --. QED
+      (return (.) <*>.. us <*>.. vs <*>.. xs)      --. T.prop 'lemma1_tha4
+  === (us >>= \u -> vs >>= \v -> liftM (u . v) xs) --. T.reversed (T.prop 'lemma2_tha4)
+  === (us <*>.. (vs <*>.. xs))                     --. T.qed
 
 lemma1_tha4 :: Monad m => m (b -> c) -> m (a -> b) -> m a -> m c
 lemma1_tha4 us vs xs = -- left hand side transformation
-        (return (.) <*>.. us <*>.. vs <*>.. xs)                              --. L (Def  '(<*>..))
-    === ((return (.) >>= \c -> liftM c us) <*>.. vs <*>.. xs)                --. L (Prop 'm1)
-    === ((\c -> liftM c us) (.) <*>.. vs <*>.. xs)                           --. L Beta
-    === (liftM (.) us <*>.. vs <*>.. xs)                                     --. L (Def  'liftM)
-    === ((us >>= return . (.)) <*>.. vs <*>.. xs)                            --. L (Def  '(<*>..))
-    === (((us >>= return . (.)) >>= \r -> liftM r vs) <*>.. xs)              --. L (Prop 'm3) 
-    === ((us >>= \u -> (return . (.)) u >>= \r -> liftM r vs) <*>.. xs)      --. L (Def  '(.))
-    === ((us >>= \u -> return (u .) >>= \r -> liftM r vs) <*>.. xs)          --. L (Prop 'm1)
-    === ((us >>= \u -> (\r -> liftM r vs) (u .)) <*>.. xs)                   --. L Beta
-    === ((us >>= \u -> liftM (u .) vs) <*>.. xs)                             --. L (Def  'liftM)
-    === ((us >>= \u -> vs >>= return . (u .)) <*>.. xs)                      --. L (Def  '(<*>..))
-    === ((us >>= \u -> vs >>= return . (u .)) >>= \f -> liftM f xs)          --. L (Prop 'm3)
-    === (us >>= \u -> vs >>= return . (u .) >>= \f -> liftM f xs)            --. L (Prop 'm3) 
-    === (us >>= \u -> vs >>= \v -> (return . (u .)) v >>= \f -> liftM f xs)  --. L (Def  '(.))
-    === (us >>= \u -> vs >>= \v -> return  (u . v) >>= \f -> liftM f xs)     --. L (Prop 'm1)
-    === (us >>= \u -> vs >>= \v ->  (\f -> liftM f xs) (u . v))              --. L Beta
-    === (us >>= \u -> vs >>= \v ->  liftM (u . v) xs)                        --. QED
+        (return (.) <*>.. us <*>.. vs <*>.. xs)                              --. T.def '(<*>..)
+    === ((return (.) >>= \c -> liftM c us) <*>.. vs <*>.. xs)                --. T.prop 'm1
+    === ((\c -> liftM c us) (.) <*>.. vs <*>.. xs)                           --. T.beta
+    === (liftM (.) us <*>.. vs <*>.. xs)                                     --. T.def 'liftM
+    === ((us >>= return . (.)) <*>.. vs <*>.. xs)                            --. T.def '(<*>..)
+    === (((us >>= return . (.)) >>= \r -> liftM r vs) <*>.. xs)              --. T.prop 'm3 
+    === ((us >>= \u -> (return . (.)) u >>= \r -> liftM r vs) <*>.. xs)      --. T.def '(.)
+    === ((us >>= \u -> return (u .) >>= \r -> liftM r vs) <*>.. xs)          --. T.prop 'm1
+    === ((us >>= \u -> (\r -> liftM r vs) (u .)) <*>.. xs)                   --. T.beta
+    === ((us >>= \u -> liftM (u .) vs) <*>.. xs)                             --. T.def 'liftM
+    === ((us >>= \u -> vs >>= return . (u .)) <*>.. xs)                      --. T.def '(<*>..)
+    === ((us >>= \u -> vs >>= return . (u .)) >>= \f -> liftM f xs)          --. T.prop 'm3
+    === (us >>= \u -> vs >>= return . (u .) >>= \f -> liftM f xs)            --. T.prop 'm3 
+    === (us >>= \u -> vs >>= \v -> (return . (u .)) v >>= \f -> liftM f xs)  --. T.def '(.)
+    === (us >>= \u -> vs >>= \v -> return  (u . v) >>= \f -> liftM f xs)     --. T.prop 'm1
+    === (us >>= \u -> vs >>= \v ->  (\f -> liftM f xs) (u . v))              --. T.beta
+    === (us >>= \u -> vs >>= \v ->  liftM (u . v) xs)                        --. T.qed
 
 lemma2_tha4 :: Monad m => m (b -> c) -> m (a -> b) -> m a -> m c
 lemma2_tha4 us vs xs = -- right hand side transformation
-        (us <*>.. (vs <*>.. xs))                                   --. L (Def  '(<*>..))
-    === (us >>= \u -> liftM u (vs <*>.. xs))                       --. L (Def  '(<*>..))
-    === (us >>= \u -> liftM u (vs >>= \v -> liftM v xs))           --. L (Def  'liftM)
-    === ((us >>= \u -> (vs >>= \v -> liftM v xs) >>= return . u))  --. L (Prop 'm3)
-    === ((us >>= \u -> vs >>= \v -> liftM v xs >>= return . u))    --. R (Def  'liftM)
-    === (us >>= \u -> vs >>= \v -> liftM u (liftM v xs))           --. L (Prop 'theoremFunctor2)
-    === (us >>= \u -> vs >>= \v -> liftM (u . v) xs)               --. QED
+        (us <*>.. (vs <*>.. xs))                                   --. T.def '(<*>..)
+    === (us >>= \u -> liftM u (vs <*>.. xs))                       --. T.def '(<*>..)
+    === (us >>= \u -> liftM u (vs >>= \v -> liftM v xs))           --. T.def 'liftM
+    === ((us >>= \u -> (vs >>= \v -> liftM v xs) >>= return . u))  --. T.prop 'm3
+    === ((us >>= \u -> vs >>= \v -> liftM v xs >>= return . u))    --. T.reversed (T.def 'liftM)
+    === (us >>= \u -> vs >>= \v -> liftM u (liftM v xs))           --. T.prop 'theoremFunctor2
+    === (us >>= \u -> vs >>= \v -> liftM (u . v) xs)               --. T.qed
 
 
 --------------------------------------------
@@ -217,29 +218,29 @@ g >=> h = \x -> g x >>= h
 -- forall k. return >=> k  ==  k
 fishLeftNeutral :: Monad m => (a -> m b) -> a -> m b
 fishLeftNeutral k =
-      (return >=> k)          --. L (Def  '(>=>))
- === (\a -> return a >>= k)   --. L (Prop 'm1)
- === (\a -> k a)              --. L Eta
- === k                        --. QED
+      (return >=> k)          --. T.def '(>=>)
+ === (\a -> return a >>= k)   --. T.prop 'm1
+ === (\a -> k a)              --. T.eta
+ === k                        --. T.qed
 
 -- forall k. k >=> return  ==  k
 fishRightNeutral :: Monad m => (a -> m b) -> a -> m b
 fishRightNeutral k =
-     (k >=> return)           --. L (Def  '(>=>))
- === (\a -> k a >>= return)   --. L (Prop 'm2)
- === (\a -> k a)              --. L Eta
- === k                        --. QED
+     (k >=> return)           --. T.def '(>=>)
+ === (\a -> k a >>= return)   --. T.prop 'm2
+ === (\a -> k a)              --. T.eta
+ === k                        --. T.qed
 
 -- forall u v w. (u >=> v) >=> w  ==  u >=> (v >=> w)
 fishAssoc :: Monad m => (a -> m b) -> (b -> m c) -> (c -> m d) -> a -> m d
 fishAssoc u v w =
-     ((u >=> v) >=> w)                    --. L (Def  '(>=>))
- === (\a -> (u >=> v) a >>= w)            --. L (Def  '(>=>))
- === (\a -> (\a' -> u a' >>= v) a >>= w)  --. L Beta
- === (\a -> (u a >>= v) >>= w)            --. L (Prop 'm3)
- === (\a -> u a >>= \b -> v b >>= w)      --. R (Def  '(>=>))
- === (\a -> u a >>= (v >=> w))            --. R (Def  '(>=>))
- === (u >=> (v >=> w))                    --. QED
+     ((u >=> v) >=> w)                    --. T.def '(>=>)
+ === (\a -> (u >=> v) a >>= w)            --. T.def '(>=>)
+ === (\a -> (\a' -> u a' >>= v) a >>= w)  --. T.beta
+ === (\a -> (u a >>= v) >>= w)            --. T.prop 'm3
+ === (\a -> u a >>= \b -> v b >>= w)      --. T.reversed (T.def '(>=>))
+ === (\a -> u a >>= (v >=> w))            --. T.reversed (T.def '(>=>))
+ === (u >=> (v >=> w))                    --. T.qed
 
 -----------------------------------------------------
 
@@ -252,9 +253,9 @@ join . fmap join    ==  join . join  -- mjfr3
 
 следуют из законов класса типов Monad
 
-return a >>= k   ==  k a                     --. L (Prop 'm1)
-m >>= return     ==  m                       --. L (Prop 'm2)
-(m >>= v) >>= w  ==  m >>= (\x -> v x >>= w) --. L (Prop 'm3)
+return a >>= k   ==  k a                     --. T.prop 'm1
+m >>= return     ==  m                       --. T.prop 'm2
+(m >>= v) >>= w  ==  m >>= (\x -> v x >>= w) --. T.prop 'm3
 
 используя реализации join через (>>=) и liftM через (>>=) и return.
 -- 
@@ -270,45 +271,45 @@ join x  =  x >>= id
 --  join . return === id  -- :: m a -> m a
 mjfr1 :: Monad m => m a -> m a
 mjfr1 xs = 
-     (join . return) xs   --. L (Def  '(.))
- === join (return xs)     --. L (Def  'join)
- === (return xs >>= id)   --. L (Prop 'm1)
- === id xs                --. QED
+     (join . return) xs   --. T.def '(.)
+ === join (return xs)     --. T.def 'join
+ === (return xs >>= id)   --. T.prop 'm1
+ === id xs                --. T.qed
 
 ---
 --   join . fmap return === id  -- :: m a -> m a
 mjfr2 :: Monad m => m a -> m a
 mjfr2 xs = 
-     ((join . liftM return) xs)                --. L (Def  '(.))
- === (join (liftM return xs))                  --. L (Def  'join)
- === (liftM return xs >>= id)                  --. L (Def  'liftM)
- === (xs >>= return . return >>= id)           --. L (Prop 'm3)
- === (xs >>= \x -> (return . return) x >>= id) --. L (Def  '(.))
- === (xs >>= \x -> return (return x) >>= id)   --. L (Prop 'm1)
- === (xs >>= \x -> id (return x))              --. L (Def  'id)
- === (xs >>= \x -> return x)                   --. L Eta
- === (xs >>= return)                           --. L (Prop 'm2)
- === xs                                        --. R (Def  'id)
- === id xs                                     --. QED
+     ((join . liftM return) xs)                --. T.def '(.)
+ === (join (liftM return xs))                  --. T.def 'join
+ === (liftM return xs >>= id)                  --. T.def 'liftM
+ === (xs >>= return . return >>= id)           --. T.prop 'm3
+ === (xs >>= \x -> (return . return) x >>= id) --. T.def '(.)
+ === (xs >>= \x -> return (return x) >>= id)   --. T.prop 'm1
+ === (xs >>= \x -> id (return x))              --. T.def 'id
+ === (xs >>= \x -> return x)                   --. T.eta
+ === (xs >>= return)                           --. T.prop 'm2
+ === xs                                        --. T.reversed (T.def 'id)
+ === id xs                                     --. T.qed
 
 ---
 --  join . fmap join  ===  join . join  -- :: m (m (m a)) -> m a
 mjfr3 :: Monad m => m (m (m a)) -> m a
 mjfr3 x3s = 
-     ((join . liftM join) x3s)                      --. L (Def  '(.))
- === (join (liftM join x3s))                        --. L (Def  'liftM)
- === (join (x3s >>= return . join))                 --. L (Def  'join)
- === (x3s >>= return . join >>= id)                 --. L (Prop 'm3)
- === ((x3s >>= \x2s -> (return . join) x2s >>= id)) --. L (Def  '(.))
- === (x3s >>= \x2s -> return (join x2s) >>= id)     --. L (Prop 'm1)
- === (x3s >>= \x2s -> id (join x2s))                --. L (Def  'id)
- === (x3s >>= \x2s -> join x2s)                     --. L (Def  'join)
- === (x3s >>= \x2s -> x2s >>= id)                   --. R (Def  'id)
- === (x3s >>= \x2s -> id x2s >>= id)                --. R (Prop 'm3)
- === (x3s >>= id >>= id)                            --. R (Def  'join)
- === (join x3s >>= id)                              --. R (Def  'join)
- === (join (join x3s))                              --. R (Def  '(.))
- === ((join . join) x3s)                            --. QED
+     ((join . liftM join) x3s)                      --. T.def '(.)
+ === (join (liftM join x3s))                        --. T.def 'liftM
+ === (join (x3s >>= return . join))                 --. T.def 'join
+ === (x3s >>= return . join >>= id)                 --. T.prop 'm3
+ === ((x3s >>= \x2s -> (return . join) x2s >>= id)) --. T.def '(.)
+ === (x3s >>= \x2s -> return (join x2s) >>= id)     --. T.prop 'm1
+ === (x3s >>= \x2s -> id (join x2s))                --. T.def 'id
+ === (x3s >>= \x2s -> join x2s)                     --. T.def 'join
+ === (x3s >>= \x2s -> x2s >>= id)                   --. T.reversed (T.def 'id)
+ === (x3s >>= \x2s -> id x2s >>= id)                --. T.reversed (T.prop 'm3)
+ === (x3s >>= id >>= id)                            --. T.reversed (T.def 'join)
+ === (join x3s >>= id)                              --. T.reversed (T.def 'join)
+ === (join (join x3s))                              --. T.reversed (T.def '(.))
+ === ((join . join) x3s)                            --. T.qed
 
 
 
@@ -337,32 +338,32 @@ instance  Monad Maybe  where
 -- forall a k . return a >>= k === k a
 monad1LawMaybe :: a -> (a -> Maybe b) -> Maybe b
 monad1LawMaybe a k =
-     (return a >>= k)  --. L (Inst 'return)
- === (Just a >>= k)    --. L (Inst '(>>=))
- === k a               --. QED
+     (return a >>= k)  --. T.inst 'return
+ === (Just a >>= k)    --. T.inst '(>>=)
+ === k a               --. T.qed
 
 -- forall m . m >>= return === m  
 monad2LawMaybe ::  Maybe a -> Maybe a
 monad2LawMaybe (Just a) =
-     (Just a >>= return)   --. L (Inst '(>>=))
- === return a              --. L (Inst 'return)
- === Just a                --. QED
+     (Just a >>= return)   --. T.inst '(>>=)
+ === return a              --. T.inst 'return
+ === Just a                --. T.qed
 monad2LawMaybe Nothing =
-     (Nothing >>= return)  --. L (Inst '(>>=))
- === Nothing               --. QED
+     (Nothing >>= return)  --. T.inst '(>>=)
+ === Nothing               --. T.qed
 
 -- forall m k k' . m >>= k >>= k'  ===  m >>= \x -> k x >>= k'
 monad3LawMaybe ::  Maybe a -> (a -> Maybe b) -> (b -> Maybe c) -> Maybe c
 monad3LawMaybe (Just a) k k' =
-     (Just a >>= \x -> k x >>= k')  --. L (Inst '(>>=))
- === ((\x -> k x >>= k') a)         --. L Beta
- === (k a >>= k')                   --. R (Inst '(>>=))
- === ((Just a >>= k) >>= k')        --. QED
+     (Just a >>= \x -> k x >>= k')  --. T.inst '(>>=)
+ === ((\x -> k x >>= k') a)         --. T.beta
+ === (k a >>= k')                   --. T.reversed (T.inst '(>>=))
+ === ((Just a >>= k) >>= k')        --. T.qed
 monad3LawMaybe Nothing k k' =
-     (Nothing >>= \x -> k x >>= k') --. L (Inst '(>>=))
- === Nothing                        --. R (Inst '(>>=))
- === (Nothing >>= k')               --. R (Inst '(>>=))
- === ((Nothing >>= k) >>= k')       --. QED     
+     (Nothing >>= \x -> k x >>= k') --. T.inst '(>>=)
+ === Nothing                        --. T.reversed (T.inst '(>>=))
+ === (Nothing >>= k')               --. T.reversed (T.inst '(>>=))
+ === ((Nothing >>= k) >>= k')       --. T.qed     
 -- AAAA-4 -}
 
  -- Lists (TODO тут понадобятся гипотезы индукции, это второй этап)
@@ -400,88 +401,88 @@ foldr f z (x:xs) =  f x (foldr f z xs) -- (2)
 -- forall xs . xs ++ [] === xs
 lemmaAppendEmptyList :: [a] -> [a]
 lemmaAppendEmptyList [] = 
-     [] ++ []     --. L (Def  '(++))
- === []           --. QED
+     [] ++ []     --. T.def '(++)
+ === []           --. T.qed
 lemmaAppendEmptyList (x:xs) = 
-     (x:xs) ++ [] --. L (Def  '(++))
- === x : xs ++ [] --. Postulate -- IH
- === x : xs       --. QED
+     (x:xs) ++ [] --. T.def '(++)
+ === x : xs ++ [] --. T.postulate -- IH
+ === x : xs       --. T.qed
 
  -- forall as bs cs . as ++ (bs ++ cs) === (as ++ bs) ++ cs 
 lemmaAppendListAssoc :: [a] -> [a] -> [a] -> [a]
 lemmaAppendListAssoc [] bs cs =
-     [] ++ (bs ++ cs) --. L (Def  '(++))
- === bs ++ cs         --. L (Def  '(++))
- === ([] ++ bs) ++ cs --. QED
+     [] ++ (bs ++ cs) --. T.def '(++)
+ === bs ++ cs         --. T.def '(++)
+ === ([] ++ bs) ++ cs --. T.qed
 lemmaAppendListAssoc (a:as) bs cs =
-     (a : as) ++ (bs ++ cs)  --. L (Def  '(++))
- === a : as ++ (bs ++ cs)    --. Postulate -- IH
- === a : (as ++ bs) ++ cs    --. L (Def  '(++))
- === (a : as ++ bs) ++ cs    --. L (Def  '(++))
- === ((a : as) ++ bs) ++ cs  --. QED
+     (a : as) ++ (bs ++ cs)  --. T.def '(++)
+ === a : as ++ (bs ++ cs)    --. T.postulate -- IH
+ === a : (as ++ bs) ++ cs    --. T.def '(++)
+ === (a : as ++ bs) ++ cs    --. T.def '(++)
+ === ((a : as) ++ bs) ++ cs  --. T.qed
 
  {- три полезные лемм -}
  
 -- forall k. [] >>= k === []
 lemmaBindEmptyList :: (a -> [b]) -> [b]
 lemmaBindEmptyList k =
-     [] >>= k          --. L (Inst '(>>=))
- === concat (map k []) --. L (Def  'map)
- === concat []         --. L (Def  'concat)
- === foldr (++) [] []  --. L (Def  'foldr)
- === []                --. QED
+     [] >>= k          --. T.inst '(>>=)
+ === concat (map k []) --. T.def 'map
+ === concat []         --. T.def 'concat
+ === foldr (++) [] []  --. T.def 'foldr
+ === []                --. T.qed
 
 -- forall x xs k. x : xs >>= k  ===  k x ++ (xs >>= k) 
 lemmaBindNonEmptyList :: [a] -> (a -> [b]) -> [b]
 lemmaBindNonEmptyList (x:xs) k =
-     x : xs >>= k                    --. L (Inst '(>>=))
- === concat (map k (x:xs))           --. L (Def  'map)
- === concat (k x : map k xs)         --. L (Def  'concat)
- === foldr (++) [] (k x : map k xs)  --. L (Def  'foldr)
- === k x ++ foldr (++) [] (map k xs) --. L (Def  'concat)
- === k x ++ concat (map k xs)        --. L (Inst '(>>=))
- === k x ++ concat (map k xs)        --. L (Inst '(>>=))
- === k x ++ (xs >>= k)               --. QED
+     x : xs >>= k                    --. T.inst '(>>=)
+ === concat (map k (x:xs))           --. T.def 'map
+ === concat (k x : map k xs)         --. T.def 'concat
+ === foldr (++) [] (k x : map k xs)  --. T.def 'foldr
+ === k x ++ foldr (++) [] (map k xs) --. T.def 'concat
+ === k x ++ concat (map k xs)        --. T.inst '(>>=)
+ === k x ++ concat (map k xs)        --. T.inst '(>>=)
+ === k x ++ (xs >>= k)               --. T.qed
 
 -- forall as bs k. as ++ bs >>= k  ===  (as >>= k) ++ (bs >>= k) 
 lemmaAppendDistribBindList :: [a] -> [a] -> (a -> [b]) -> [b]
 lemmaAppendDistribBindList [] bs k =
-     [] ++ bs >>= k             --. L (Def  '(++))
- === bs >>= k                   --. L (Def  '(++))
- === [] ++ (bs >>= k)           --. L (Prop 'lemmaBindEmptyList)-- [lemmaBindEmptyList]
- === ([] >>= k) ++ (bs >>= k)   --. QED
+     [] ++ bs >>= k             --. T.def '(++)
+ === bs >>= k                   --. T.def '(++)
+ === [] ++ (bs >>= k)           --. T.prop 'lemmaBindEmptyList -- [lemmaBindEmptyList]
+ === ([] >>= k) ++ (bs >>= k)   --. T.qed
 lemmaAppendDistribBindList (a:as) bs k =
-     (a : as) ++ bs >>= k              --. L (Def  '(++))
- === a : as ++ bs >>= k                --. L (Prop 'lemmaBindNonEmptyList)-- [lemmaBindNonEmptyList]
- === k a ++ (as ++ bs >>= k)           --. Postulate -- IH   
- === k a ++ ((as >>= k) ++ (bs >>= k)) --. L (Prop 'lemmaAppendListAssoc)-- [lemmaAppendListAssoc]
- === (k a ++ (as >>= k)) ++ (bs >>= k) --. L (Prop 'lemmaBindNonEmptyList)-- [lemmaBindNonEmptyList]
- === (a : as >>= k) ++ (bs >>= k)      --. QED
+     (a : as) ++ bs >>= k              --. T.def '(++)
+ === a : as ++ bs >>= k                --. T.prop 'lemmaBindNonEmptyList -- [lemmaBindNonEmptyList]
+ === k a ++ (as ++ bs >>= k)           --. T.postulate -- IH   
+ === k a ++ ((as >>= k) ++ (bs >>= k)) --. T.prop 'lemmaAppendListAssoc -- [lemmaAppendListAssoc]
+ === (k a ++ (as >>= k)) ++ (bs >>= k) --. T.prop 'lemmaBindNonEmptyList -- [lemmaBindNonEmptyList]
+ === (a : as >>= k) ++ (bs >>= k)      --. T.qed
 
 -- forall a k . return a >>= k === k a
 monad1LawList :: a -> (a -> [b]) -> [b]
 monad1LawList a k =
-     return a >>= k           --. L (Inst 'return)
- === a : [] >>= k             --. L (Inst '(>>=))
- === concat (map k (a : []))  --. L (Def  'map)
- === concat (k a : map k [])  --. L (Def  'map)
- === concat (k a : [])        --. L (Def  'concat)
- === foldr (++) [] (k a : []) --. L (Def  'foldr)
- === k a ++ foldr (++) [] []  --. L (Def  'foldr)
- === k a ++ []                --. L (Prop 'lemmaBindNonEmptyList)-- [lemmaAppendEmptyList]
- === k a                      --. QED
+     return a >>= k           --. T.inst 'return
+ === a : [] >>= k             --. T.inst '(>>=)
+ === concat (map k (a : []))  --. T.def 'map
+ === concat (k a : map k [])  --. T.def 'map
+ === concat (k a : [])        --. T.def 'concat
+ === foldr (++) [] (k a : []) --. T.def 'foldr
+ === k a ++ foldr (++) [] []  --. T.def 'foldr
+ === k a ++ []                --. T.prop 'lemmaBindNonEmptyList -- [lemmaAppendEmptyList]
+ === k a                      --. T.qed
 
 -- forall m . m >>= return === m  
 monad2LawList :: [a] -> [a]
 monad2LawList [] =
-     [] >>= return --. L (Prop 'lemmaBindEmptyList)-- [lemmaBindEmptyList]
- === []            --. QED
+     [] >>= return --. T.prop 'lemmaBindEmptyList -- [lemmaBindEmptyList]
+ === []            --. T.qed
 monad2LawList (x:xs) =
      x : xs >>= return           --  [lemmaBindNonEmptyList]
  === return x ++ (xs >>= return) -- IH
  === return x ++ xs              -- return
- === (x : []) ++ xs              --. L (Def  '(++))
- === x : [] ++ xs                --. L (Def  '(++))
+ === (x : []) ++ xs              --. T.def '(++)
+ === x : [] ++ xs                --. T.def '(++)
  === x : xs
 
 -- forall m k k' . m >>= k >>= k'  ===  m >>= \x -> k x >>= k'
@@ -493,7 +494,7 @@ monad3LawList [] k k' =
  === ([] >>= k) >>= k'
 monad3LawList (x:xs) k k' =
      x : xs >>= \x -> k x >>= k'                       -- [lemmaBindNonEmptyList]
- === (\x -> k x >>= k') x ++ (xs >>= \x -> k x >>= k') --. L Beta
+ === (\x -> k x >>= k') x ++ (xs >>= \x -> k x >>= k') --. T.beta
  === (k x >>= k') ++ (xs >>= \x -> k x >>= k')         -- IH
  === (k x >>= k') ++ ((xs >>= k) >>= k')               -- [lemmaAppendDistribBindList]
  === (k x ++ (xs >>= k)) >>= k'                        -- [lemmaBindNonEmptyList]

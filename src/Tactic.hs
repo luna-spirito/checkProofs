@@ -1,56 +1,254 @@
+{-# LANGUAGE LambdaCase, FlexibleContexts #-}
 {-|
 Module      : Tactic
-Description : API for user-defined proof tactics
+Description : The tactic type, the kernel API available to tactics and the standard tactic library.
 License     : MIT
 
-A proof module may define its own tactics: top-level values of type
-'Tactic', compiled together with the module. The checker loads them
-from the compiled module (see "CheckProofs") and applies them to the
-conversion they annotate. A tactic can only build theorems through the
-kernel API re-exported here, so a buggy or malicious tactic can fail a
-proof but never prove a false equation.
+A tactic proves one chain transition: given the current and the next
+line of a conversion chain it must return a kernel theorem between
+exactly those endpoints. The checker ("CheckProofs") verifies the
+endpoints, so a tactic — standard or user-defined — cannot substitute
+an unrelated equation; it can only make a proof fail.
+
+The standard tactics ('def', 'prop', 'inst', 'eta', 'beta', 'defRec')
+are ordinary 'Tactic' values built on the trusted kernel API, exactly
+like the tactics a proof module defines itself.
 -}
 module Tactic
   ( -- * The tactic type
-    Tactic
-  , asTactic
-    -- * Kernel API
-  , KernelM
-  , logMsg
-  , Theorem
-  , thmLeft
-  , thmRight
-  , kernelStep
-  , kernelBeta
-  , postThm
-  , transThm
-  , symThm
-  , Pf(..)
-  , Ctx(..)
-  , alphaEq
-    -- * Combinators
-  , attempt
+    Tactic, asTactic, attempt
+    -- * Kernel API available to tactics
+  , KernelM, logMsg, Theorem, thmLeft, thmRight
+  , kernelStep, kernelBeta, postThm, transThm, symThm
+  , Pf(..), Ctx(..), alphaEq, prettyString
+    -- * Chain markers
+  , qed, postulate
+    -- * Standard tactics
+  , def, defRec, prop, inst, beta, eta, reversed, tryBothWays
+    -- * Site selection helpers
+  , firstDiff, nAppearance
   ) where
 
-import GHC.Core (CoreExpr)
-import Control.Monad.Except (catchError)
+import qualified Language.Haskell.TH.Syntax as TH
+import GHC.Plugins hiding (getModule)
+import Control.Monad.Except (MonadError(..))
+import Control.Monad.State.Lazy (gets)
+import Control.Applicative ((<|>))
+import Data.Bifunctor (bimap)
+import Data.Functor ((<&>))
 
 import Kernel
-    ( KernelM, logMsg, Theorem, thmLeft, thmRight
-    , kernelStep, kernelBeta, postThm, transThm, symThm
-    , Pf(..), Ctx(..), alphaEq )
+import AstInfo (NameRef(..), nameMatchesId)
 
--- | A user tactic: given the rewritten line and the line it must
--- become, either build a theorem for exactly this equation, fail with
--- an error message, or give up by returning 'Nothing'.
+
+---- THE TACTIC TYPE
+
+-- | A tactic proves one chain transition: @l@ is the current line of
+-- the chain, @r@ the next one. @Just thm@ must relate exactly those
+-- endpoints (@thmLeft thm ≡ l@, @thmRight thm ≡ r@, up to
+-- alpha-equality); anything else the checker rejects. @Nothing@ or an
+-- error just fails the conversion.
 type Tactic = CoreExpr -> CoreExpr -> KernelM (Maybe Theorem)
 
--- | Identity on tactics. The checker loads a user tactic by compiling
--- the expression @asTactic name@, so a value of any other type is a
--- load-time type error instead of a crash.
+-- | Identity on tactics: annotates the value's type at the
+-- definition site.
 asTactic :: Tactic -> Tactic
 asTactic t = t
 
--- | Run a kernel proof step, turning its failure into "no proof".
+-- | Run a theorem-producing computation as a tactic: an error becomes
+-- \"no proof\".
 attempt :: KernelM Theorem -> KernelM (Maybe Theorem)
 attempt ma = (Just <$> ma) `catchError` \_ -> return Nothing
+
+
+---- CHAIN MARKERS
+-- These two are recognized by value, not run: 'CheckProofs' matches
+-- the annotation @Var@ itself (module @Tactic@, the given occurrence
+-- name).
+
+-- | End of a conversion chain. Not a proof: the checker stops pairing
+-- chain lines at this annotation.
+qed :: Tactic
+qed = \ _ _ -> return Nothing
+
+-- | Postulate the whole transition as an axiom.
+postulate :: Tactic
+postulate l r = return (Just (postThm l r))
+
+
+---- STANDARD TACTICS
+
+-- | Unfold a definition at the first difference between the lines.
+-- The quoted name must be the function applied at that site.
+-- Directional: the unfolded call sits on the current line; mirror
+-- with 'reversed'.
+def :: TH.Name -> Tactic
+def nm = defOne (nameRef nm) 0
+
+-- | Like 'def', but rewrite the @n@-th appearance (1-based) of the
+-- quoted name instead of the first difference.
+defRec :: TH.Name -> Integer -> Tactic
+defRec nm = defOne (nameRef nm)
+
+-- | Fire a previously proved lemma at the first difference between
+-- the lines. The lemma's declaration must already be proved: its
+-- theorem is registered as a rewrite rule.
+prop :: TH.Name -> Tactic
+prop nm = propOne (nameRef nm)
+
+-- | Resolve a class-method call to its instance implementation at the
+-- first difference between the lines.
+inst :: TH.Name -> Tactic
+inst nm = instOne (nameRef nm)
+
+-- | Prove the transition by the trusted normalizer: both lines are
+-- normalized and must reach the same expression.
+beta :: Tactic
+beta expr control = Just . symThm <$> kernelBeta control expr
+
+-- | Eta-reduce at the first difference between the lines.
+eta :: Tactic
+eta = etaOne
+
+-- | Flip a direction-fixed tactic: prove @l ≡ r@ as the mirror of
+-- what @t@ proves.
+reversed :: Tactic -> Tactic
+reversed t l r = fmap symThm <$> t r l
+
+-- | Opt into both directions: try the tactic as given, then mirrored;
+-- if neither proves anything, fall back to the original outcome.
+tryBothWays :: Tactic -> Tactic
+tryBothWays t l r = do
+  res <- tryTactic (t l r)
+  case res of
+    Right (Just thm) -> return (Just thm)
+    Right Nothing    -> mirrored (return Nothing)
+    Left err         -> mirrored (throwError err)
+  where
+    mirrored fallback = do
+      res <- tryTactic (t r l)
+      case res of
+        Right (Just thm) -> return (Just (symThm thm))
+        _                -> fallback
+    tryTactic ma = (Right <$> ma) `catchError` (return . Left)
+
+-- | TH quote to the checker's decoded-name form; plain quotes 'x
+-- always carry the full package and module.
+nameRef :: TH.Name -> NameRef
+nameRef n = NameRef
+  { nrOcc = TH.nameBase n, nrMod = TH.nameModule n, nrPkg = TH.namePackage n }
+
+
+---- ONE-DIRECTIONAL WORKERS
+-- Each selects the rewrite site ('firstDiff' / 'nAppearance'), checks
+-- the site against the tactic's quoted name, and proposes a kernel
+-- step; the kernel validates the rewrite itself and that the site
+-- decomposes the rewritten line. Orientation: @expr@ is the current
+-- line, @control@ the next one; the transition goes @expr ≡ control@.
+
+defOne :: NameRef -> Integer -> Tactic
+defOne comment n expr control = do
+  logMsg "Evaluate def-conversion"
+  (diff_expr, ctx) <-
+    if n <= 0
+      then firstDiff control expr
+      else nAppearance comment n expr
+  let (func, args) = collectArgs diff_expr
+  func_id <- checkComment comment func
+  Just <$> kernelStep expr (DefAt ctx func_id args) control
+
+propOne :: NameRef -> Tactic
+propOne comment expr control = do
+  logMsg "Evaluate prop-conversion"
+  (diff_expr, ctx) <- firstDiff control expr
+  postl_defs       <- gets st_postldefs
+  let matchedPstls  = filter (nameMatchesId comment . pstl_id) postl_defs
+  pstl <- case matchedPstls of
+    [pstl] -> return pstl
+    (_:_)  -> throwError $ "Unexpected postulate. Found more than one matched with comment `" ++ show comment ++ "`"
+    []     -> throwError $ "Unexpected postulate. Not found match with comment `"             ++ show comment ++ "`"
+
+  case collectArgs diff_expr of
+    (Var _, _) -> return ()
+    _          -> throwError "Not implemented: postl diff not var."
+  Just <$> kernelStep expr (RuleAt ctx diff_expr pstl) control
+
+instOne :: NameRef -> Tactic
+instOne comment expr control = do
+  logMsg "Evaluate inst-conversion"
+  (diff_expr, ctx) <- firstDiff control expr
+  let (func, _) = collectArgs diff_expr
+  _ <- checkComment comment func
+  Just <$> kernelStep expr (InstAt ctx diff_expr) control
+
+etaOne :: Tactic
+etaOne expr control = do
+  logMsg "Evaluate eta-reduction"
+  (diff_expr, ctx) <- firstDiff control expr
+  Just <$> kernelStep expr (EtaAt ctx diff_expr) control
+
+
+---- SITE SELECTION (untrusted: the kernel verifies the proposed site)
+-- | First difference between the two expressions: the differing
+-- subexpression and the context it sits in;
+-- @plugCtx ctx diff@ is always the inspected line.
+firstDiff :: CoreExpr -> CoreExpr -> KernelM (CoreExpr, Ctx)
+firstDiff contrl_expr expr =
+  do
+    (d_expr, ctx, _) <- go ([], []) contrl_expr expr
+    logMsg $ "firstDiff result:" ++
+      "\ncntr_expr:\n" ++ prettyString contrl_expr ++
+      "\nexpr:\n" ++ prettyString d_expr ++ "\n"
+    return (d_expr, ctx)
+
+  where
+    go cm_envs (Lam cntr_b cntr_body) (Lam b body) = do
+      let new_cm_envs = bimap (cntr_b :) (b :) cm_envs
+      res <- go new_cm_envs cntr_body body
+      return $ updBuilder (CLam b) res
+    go cm_envs ce@(App _ (Type _)) e@(App _ (Type _)) = checkEq cm_envs ce e True
+    go cm_envs (App cntr_f cntr_arg) (App f arg) =
+      (go cm_envs cntr_f f <&>
+        \case
+          -- the diff extends up the application spine; the site is the
+          -- whole spine, so the context resets with every extension
+          (diff, _, True)    -> (App diff arg, Hole, True)
+          (diff, ctx, False) -> (diff, CAppF ctx arg, False))
+        <|> (go cm_envs cntr_arg arg <&> updBuilder (CAppA f))
+    go cm_envs ce e@(App _ _) = checkEq cm_envs ce e True
+    go cm_envs ce e = checkEq cm_envs ce e False
+
+    updBuilder updater (diff_expr, ctx, _) = (diff_expr, updater ctx, False)
+    checkEq cm_envs ce e is_collect
+      | alphaEqWithEnv cm_envs ce e = throwError $ "No difference." ++
+        "\n  cntr_expr: " ++ prettyString ce ++
+        "\n       expr: " ++ prettyString e ++ "\n"
+      | otherwise    = do
+        logMsg $ "Get diff:\n  cntr_expr: " ++ prettyString ce ++ "\n       expr: " ++ prettyString e ++ "\n"
+        return (e, Hole, is_collect)
+
+-- | The @n@-th (1-based) appearance of the quoted name in the
+-- expression, as a rewrite site.
+nAppearance :: NameRef -> Integer -> CoreExpr -> KernelM (CoreExpr, Ctx)
+nAppearance comnt m expr = go m expr >>= (\(x, y, _) -> return (x, y))
+  where
+    go n (Lam b body) = go n body <&> updBuilder (CLam b)
+    go n (App f arg) = do
+      (new_e, new_ctx, new_n) <- go n f
+      if new_n <= 0
+        then return (new_e, CAppF new_ctx arg, new_n)
+        else go n arg <&> updBuilder (CAppA f)
+    go n f@(Var f_id) | nameMatchesId comnt f_id = return (f, Hole, n - 1)
+    go n e = return (e, Hole, n)
+
+    updBuilder updater (diff_expr, ctx, n) = (diff_expr, updater ctx, n)
+
+-- | The function applied at the rewrite site must be the quoted name.
+checkComment :: NameRef -> CoreExpr -> KernelM Id
+checkComment comment (Var func_id)
+  | nameMatchesId comment func_id = return func_id
+  | otherwise                     = throwError $
+      "Applied function_id does not match comment:" ++
+      "\n Expected: " ++ show comment ++
+      "\n Got     : " ++ prettyString func_id
+checkComment _ e = throwError $ "Applied expression not a function call!\nGot: " ++ prettyString e

@@ -13,8 +13,6 @@ import Data.List (find)
 import Data.List.NonEmpty (toList)
 
 import AstInfo
-import PrettyString
-import ProofBase ( RewriteN(..), TacticN(..) )
 
 sorteDeclConvrs :: [DeclConversions] -> Either Cyrcles [DeclConversions]
 sorteDeclConvrs declConvrs = topoSort $ toNodes declConvrs
@@ -26,17 +24,11 @@ type Cyrcles = [[Id]]
 toNodes :: [DeclConversions] -> [EdgeDC]
 toNodes decls = map (\dc@(decl_id, cnvrs) -> (dc, decl_id, cnInfoStr cnvrs)) decls
   where
+    -- Dependencies for the topological order: every declaration whose
+    -- identifier is quoted in an annotation (e.g. @T.prop 'lemma1@)
+    -- must be proved first, so its rule is registered.
     cnInfoStr :: [Conversion] -> [Id]
-    cnInfoStr = mapMaybe (rewriteToId . cnToRewrite)
-    rewriteToId cnvr = case cnvr of
-      Just (Def  nm) -> findIdByName nm
-      Just (Prop nm) -> findIdByName nm
-      _              -> Nothing
-    cnToRewrite  cnvr = case cn_info cnvr of
-      L ei -> Just ei
-      R ei -> Just ei
-      Postulate -> Nothing
-      info -> error $ "Unexpected comment for conversion. Expected L or R. Got:" ++ prettyString info
+    cnInfoStr = concatMap (mapMaybe findIdByName . annNameRefs . cn_ann)
     findIdByName nm = find (nameMatchesId nm) (map fst decls)
 
 

@@ -2,6 +2,7 @@
 module Compose where
 
 import ProofBase
+import Tactic qualified as T
 
 import Prelude hiding ((.), id, const, flip)
 
@@ -33,27 +34,27 @@ flip f x y              =  f y x
 
 composeAssoc :: (c -> d) -> (b -> c) -> (a -> b) -> a -> d
 composeAssoc f g h = 
-     (f . (g . h))                   --. L (Def  '(.))
- === (\x -> f ((g . h) x))           --. L (Def  '(.))
- === (\x -> f ((\x' -> g (h x')) x)) --. L Beta 
- === (\x -> f (g (h x)))             --. L Beta 
- === (\x -> (\x' -> f (g x')) (h x)) --. R (Def  '(.))
- === (\x -> (f . g) (h x))           --. R (Def  '(.))
- === ((f . g) . h)                   --. QED
+     (f . (g . h))                   --. T.def '(.)
+ === (\x -> f ((g . h) x))           --. T.def '(.)
+ === (\x -> f ((\x' -> g (h x')) x)) --. T.beta 
+ === (\x -> f (g (h x)))             --. T.beta 
+ === (\x -> (\x' -> f (g x')) (h x)) --. T.reversed (T.def '(.))
+ === (\x -> (f . g) (h x))           --. T.reversed (T.def '(.))
+ === ((f . g) . h)                   --. T.qed
 
 composeLeftNeutral :: (a -> b) -> a -> b
 composeLeftNeutral f =
-     (id . f)          --. L (Def  '(.))
- === (\x -> id (f x))  --. L (Def  'id)
- === (\x -> f x)       --. L Eta
- === f                 --. QED
+     (id . f)          --. T.def '(.)
+ === (\x -> id (f x))  --. T.def 'id
+ === (\x -> f x)       --. T.eta
+ === f                 --. T.qed
 
 composeRightNeutral :: (a -> b) -> a -> b
 composeRightNeutral f =
-     (f . id)          --. L (Def  '(.))
- === (\x -> f (id x))  --. L (Def  'id)
- === (\x -> f x)       --. L Eta
- === f                 --. QED
+     (f . id)          --. T.def '(.)
+ === (\x -> f (id x))  --. T.def 'id
+ === (\x -> f x)       --. T.eta
+ === f                 --. T.qed
 
 {-
 несколько версий, иллюстрирующих разные  (по степени бесточечности) способы записи одной и той же теоремы
@@ -61,20 +62,20 @@ composeRightNeutral f =
 {- flip . flip === id -}
 flipFlipIsId :: (a -> b -> c) -> a -> b -> c
 flipFlipIsId  = 
-     (flip . flip)                         --. L (Def  '(.)) 
- === (\f -> flip (flip f))                 --. R Eta
- === (\f -> \x -> flip (flip f) x)         --. R Eta
- === (\f -> \x -> \y -> flip (flip f) x y) --. L (Def  'flip)
- === (\f -> \x -> \y -> flip f y x)        --. L (Def  'flip)
- === (\f -> \x -> \y -> f x y)             --. L Eta
- === (\f -> \x -> f x)                     --. L Eta
- === (\f -> f)                             --. R (Def  'id)
- === (\f -> id f)                          --. L Eta
- === id                                    --. QED
+     (flip . flip)                         --. T.def '(.) 
+ === (\f -> flip (flip f))                 --. T.reversed (T.eta)
+ === (\f -> \x -> flip (flip f) x)         --. T.reversed (T.eta)
+ === (\f -> \x -> \y -> flip (flip f) x y) --. T.def 'flip
+ === (\f -> \x -> \y -> flip f y x)        --. T.def 'flip
+ === (\f -> \x -> \y -> f x y)             --. T.eta
+ === (\f -> \x -> f x)                     --. T.eta
+ === (\f -> f)                             --. T.reversed (T.def 'id)
+ === (\f -> id f)                          --. T.eta
+ === id                                    --. T.qed
 
 {- forall f x y. flip (flip f) x y === f x y -}
 flipFlipIsId' :: (a -> b -> c) -> a -> b -> c
 flipFlipIsId' f x y  = 
-     flip (flip f) x y  --. L (Def  'flip)
- === flip f y x         --. L (Def  'flip)
- === f x y              --. QED
+     flip (flip f) x y  --. T.def 'flip
+ === flip f y x         --. T.def 'flip
+ === f x y              --. T.qed

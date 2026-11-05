@@ -1,6 +1,7 @@
 {-# LANGUAGE TemplateHaskellQuotes #-}
 module ProofsFailure where
 import ProofBase
+import Tactic qualified as T
 import Prelude hiding ((.), id, ($), const, flip, Monad(..))
 
 
@@ -17,11 +18,11 @@ myConst = const
 
 monad2LawArrow_wrongDef :: (a -> a) -> (a -> a)
 monad2LawArrow_wrongDef f =
-     (f >>= return)           --. L (Inst '(>>=))
- === (\r -> return  (f r) r)  --. L (Inst 'return)
- === (\r -> myConst (f r) r)  --. L (Def  'myConst)
- === (\r -> f r)              --. L Eta
- === f                        --. QED
+     (f >>= return)           --. T.inst '(>>=)
+ === (\r -> return  (f r) r)  --. T.inst 'return
+ === (\r -> myConst (f r) r)  --. T.def 'myConst
+ === (\r -> f r)              --. T.eta
+ === f                        --. T.qed
 
 
 
@@ -36,37 +37,37 @@ g >=>.. h = joi . fmap h . g
 -- composeLeftNeutral доказывается)
 mjfr2 :: AltMonad m => m a -> m a
 mjfr2 =
-     (joi . fmap ret) --. Postulate
- === id              --. QED
+     (joi . fmap ret) --. T.postulate
+ === id              --. T.qed
 
 composeLeftNeutral :: (a -> b) -> a -> b
 composeLeftNeutral f =
-     (id . f) --. Postulate
- === f       --. QED
+     (id . f) --. T.postulate
+ === f       --. T.qed
 
 fish2_skipStep :: AltMonad m => (a -> m b) -> a -> m b
 fish2_skipStep k = 
-     (k >=>.. ret)          --. L (Def  '(>=>..))
---   (joi . fmap ret . k)   --. L (Prop 'composeAssoc)
- === ((joi . fmap ret) . k) --. L (Prop 'mjfr2)
- === (id . k)               --. L (Prop 'composeLeftNeutral)
- === k                      --. QED
+     (k >=>.. ret)          --. T.def '(>=>..)
+--   (joi . fmap ret . k)   --. T.prop 'composeAssoc
+ === ((joi . fmap ret) . k) --. T.prop 'mjfr2
+ === (id . k)               --. T.prop 'composeLeftNeutral
+ === k                      --. T.qed
 
 
 {-
 app1Law_cyrcle :: Applicative f => f a -> f a
 app1Law_cyrcle as =
-     pure id <*> as   --. L (Prop 'a0_cyrcle)
- === fmap id as       --. L (Prop 'f1)
- === id as            --. L (Def  'id)
- === as               --. QED
+     pure id <*> as   --. T.prop 'a0_cyrcle
+ === fmap id as       --. T.prop 'f1
+ === id as            --. T.def 'id
+ === as               --. T.qed
 
 
 a0_cyrcle :: Applicative f => f a -> f a
 a0_cyrcle as  =
-     pure id <*> as  --. L (Prop 'app1Law_cyrcle)
- === as              --. R (Inst 'fmap)
- === fmap id as      --. QED
+     pure id <*> as  --. T.prop 'app1Law_cyrcle
+ === as              --. T.reversed (T.inst 'fmap)
+ === fmap id as      --. T.qed
 -}
 
 

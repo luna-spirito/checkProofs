@@ -21,14 +21,11 @@ import GHC
     ( runGhc,
       setSessionDynFlags,
       getSessionDynFlags,
-      GhcMonad(..), guessTarget, setTargets, depanal, mgModSummaries, parseModule, typecheckModule, desugarModule, DesugaredModule (dm_core_module), LoadHowMuch (LoadAllTargets), load,
-      setContext, InteractiveImport(..), compileExpr)
+      GhcMonad(..), guessTarget, setTargets, depanal, mgModSummaries, parseModule, typecheckModule, desugarModule, DesugaredModule (dm_core_module), LoadHowMuch (LoadAllTargets), load)
 import GHC.Paths (libdir)
 import GHC.Driver.Backend (interpreterBackend)
-import GHC.Driver.DynFlags
-    ( DynFlags(..), PackageDBFlag(..), PkgDbRef(..)
-    , PackageFlag(..), PackageArg(..), ModRenaming(..) )
-import GHC.Driver.Monad (Ghc, reflectGhc, reifyGhc)
+import GHC.Driver.Main (hscCompileCoreExpr)
+import GHC.Runtime.Interpreter (wormhole)
 import GHC.Settings.Config (cProjectVersion)
 import GHC.Core
 import GHC.Plugins hiding (L, getModule)
@@ -44,30 +41,24 @@ import System.Directory
     )
 import Control.Monad.State.Lazy ( StateT, runStateT, gets, modify )
 import Control.Monad.Except ( ExceptT, runExceptT, MonadError(..) )
-import Control.Exception (try, SomeException)
-import Control.Applicative ((<|>))
+import Control.Exception (SomeException)
 import Control.Monad (filterM)
 import Data.Maybe (maybeToList)
-import qualified Data.ByteString.Char8 as BS8
 import Data.Generics.Uniplate.Data (universe)
 import Data.Functor ((<&>))
 import Data.List (find, isPrefixOf, nubBy)
 import Data.Function (on)
-import Data.Bifunctor (bimap)
 import Unsafe.Coerce (unsafeCoerce)
 
 import Kernel
     ( Theorem, thmLeft, thmRight
-    , Pf(..), Ctx(..)
-    , alphaEq, alphaEqWithEnv
-    , postThm, symThm
+    , alphaEq, postThm
     , KernelST(..), KernelM
-    , getStrById, inlineLetsIgnoreCast, FuncDef, pstl_id
+    , getStrById, inlineLetsIgnoreCast, FuncDef
     )
-import qualified Kernel (kernelStep, kernelBeta, transThm, madePostulate, logMsg)
+import qualified Kernel (transThm, madePostulate, logMsg)
 import AstInfo
 import PrettyString (prettyString, prettyStringReport)
-import ProofBase ( RewriteN(..), TacticN(..) )
 import Tactic (Tactic)
 import SortDecls ( sorteDeclConvrs )
 
@@ -121,15 +112,18 @@ checkProofsResult filePath = do
                              ++ packageFlags dflags'
           }
     _ <- setSessionDynFlags dflags
-    session <- getSession
 
     let analyzing_file_str = "ANALUZING FILE: " ++ filePath ++ "\n"
     liftIO $ writeFile logPath analyzing_file_str
     (mg_main, mg_base) <- getModulesGuts filePath
+    -- The session record captured now (after the load) carries the
+    -- home package table of the linked modules; the tactic loader
+    -- compiles expressions against it.
+    session <- getSession
 
     -- create State
     let astState = getState session (mg_binds mg_main) (mg_binds mg_base)
-    astState' <- resolveCustomTactics astState (moduleName (mg_module mg_main))
+    astState' <- liftIO $ resolveTactics astState
     (report, theorems) <- liftIO $ analyzeModuleSt astState'
 
     logMsg' "\n===== The End: App/Main ====="
@@ -227,9 +221,9 @@ data CheckerST = CheckerST {
   -- 'zoomKernel' so the order stays chronological.
   st_log          :: [String],
 
-  -- | User tactics of the proof module (@Custom@ rewrites), keyed by
-  -- their decoded name. Left is a load error, reported when the
-  -- tactic is applied. Filled by 'resolveCustomTactics'.
+  -- | Tactics of the proof module, keyed by the pretty print of their
+  -- annotation expression. Left is a load error, reported when the
+  -- tactic is applied. Filled by 'resolveTactics'.
   st_tactics      :: [(String, Either String Tactic)]
 }
 
@@ -250,12 +244,6 @@ zoomKernel kma =
 -- Kernel API lifted into the checker monad.
 logMsg :: String -> CheckerM ()
 logMsg = zoomKernel . Kernel.logMsg
-
-kernelStep :: CoreExpr -> Pf -> CoreExpr -> CheckerM Theorem
-kernelStep src pf target = zoomKernel $ Kernel.kernelStep src pf target
-
-kernelBeta :: CoreExpr -> CoreExpr -> CheckerM Theorem
-kernelBeta ctl e = zoomKernel $ Kernel.kernelBeta ctl e
 
 transThm :: Theorem -> Theorem -> CheckerM Theorem
 transThm tl tr = zoomKernel $ Kernel.transThm tl tr
@@ -286,36 +274,53 @@ getState hscEnv core_binds base_binds = CheckerST {
     Left cyrcles -> error $ "Error. Cyrcle dependencies were found.\n" ++ showSDocUnsafe (ppr cyrcles)
     Right sdc    -> sdc
 
--- | Load the custom tactics referenced by the decoded conversions:
--- each is a top-level 'Tactic.Tactic' value of the proof module,
--- already compiled and linked in this session. The expression
--- @asTactic name@ is compiled in the module's scope, so it is the
--- interactive type checker — not an 'unsafeCoerce' guess — that
--- decides the value is a tactic of the checker's own 'Tactic.Tactic'
--- type.
-resolveCustomTactics :: CheckerST -> ModuleName -> Ghc CheckerST
-resolveCustomTactics st mod_name
-  | null custom_names = return st
-  | otherwise = do
-      setContext [IIModule mod_name]
-      loaded <- mapM loadTactic custom_names
-      return st { st_tactics = loaded }
+-- | Compile every distinct tactic annotation of the proof module:
+-- each is a closed expression of type 'Tactic.Tactic' (the module
+-- typechecks only because '(--.)' demands it), already desugared in
+-- this session. The annotation's Core is compiled directly
+-- ('GHC.Driver.Main.hscCompileCoreExpr'): no parsing or extra
+-- typechecking happens, the bytecode linker resolves the free Ids
+-- (the module's top-level values, the standard tactic library) from
+-- the loaded module, so the single 'unsafeCoerce' below is the only
+-- trust step.
+resolveTactics :: CheckerST -> IO CheckerST
+resolveTactics st = do
+  loaded <- mapM loadTactic anns
+  return st { st_tactics = loaded }
   where
-  custom_names = nubBy ((==) `on` show)
-    [ nr | (_, cnvrs) <- st_declconvrs st
-         , cnvr <- cnvrs
-         , Just nr <- [customOf (cn_info cnvr)] ]
-  customOf (L (Custom nr)) = Just nr
-  customOf (R (Custom nr)) = Just nr
-  customOf _               = Nothing
+  hscEnv = st_hscenv (st_kernel st)
+  interp = hscInterp hscEnv
+  -- unique annotations keyed by their pretty print; the structural
+  -- markers (T.qed is filtered out during collection, T.postulate is
+  -- recognized at analysis time) are never compiled
+  anns = nubBy ((==) `on` fst)
+    [ (prettyString (cn_ann cnvr), cn_ann cnvr)
+    | (_, cnvrs) <- st_declconvrs st, cnvr <- cnvrs
+    , not (isPostulateAnn (cn_ann cnvr)) ]
 
-  loadTactic nr = do
-    r <- reifyGhc $ \s -> try @SomeException (reflectGhc (compileExpr ("asTactic " ++ nrOcc nr)) s)
-    return ( show nr
-           , case r of
-               Left err -> Left $
-                 "Failed to load custom tactic `" ++ show nr ++ "`.\n" ++ show err
-               Right hv -> Right (unsafeCoerce hv) )
+  loadTactic :: (String, CoreExpr) -> IO (String, Either String Tactic)
+  loadTactic (key, ann) =
+    let compiled = do
+          (fhv, _linkables, _pkgs) <-
+            hscCompileCoreExpr hscEnv noSrcSpan (globaliseFrees ann)
+          unsafeCoerce <$> wormhole interp fhv
+    in do
+      r <- try @SomeException compiled
+      return (key, either (Left . loadErr ann . show) Right r)
+
+  -- | Top-level binders of a desugared (pre-simplification) 'ModGuts'
+  -- are local Ids, but an expression handed to 'hscCompileCoreExpr'
+  -- must have global free Ids only: the simplifier inside refines
+  -- free locals against its in-scope set and panics otherwise.
+  -- Globalising keeps the 'Name', so the bytecode linker still
+  -- resolves the Id to the already-loaded top-level closure.
+  globaliseFrees :: CoreExpr -> CoreExpr
+  globaliseFrees expr = substExpr subst expr
+    where
+    subst = mkOpenSubst (mkInScopeSet (exprFreeVars expr))
+      [ (v, Var (globaliseId v)) | v <- exprFreeIdsList expr, isLocalId v ]
+
+  loadErr ann e = "Failed to load tactic " ++ prettyString ann ++ ".\n" ++ e
 
 -- | Helper function for collecting conversions from function defenition
 collectConvrs :: FuncDef -> [DeclConversions]
@@ -327,8 +332,8 @@ collectConvrs (f_id, f_body) = case map getConvrs pairs_skip_lhe_qed of
     (App (App (App (Var exprName) _) argExpr) argComm) <- universe f_body,
     "--." <- [getStrById exprName] ]
   pairs  = zip argAddInfo (drop 1 argAddInfo)
-  pairs_skip_lhe_qed = filter (\((_, v_cmnt), _) -> not (isTacticCon "QED" v_cmnt)) pairs
-  getConvrs ((lhe, c1), (rhe, _)) = Conversion lhe rhe (toTactic c1)
+  pairs_skip_lhe_qed = filter (\((_, v_cmnt), _) -> not (isQedAnn v_cmnt)) pairs
+  getConvrs ((lhe, c1), (rhe, _)) = Conversion lhe rhe c1
 ---- END COLLECTING AST STATE
 
 
@@ -343,61 +348,19 @@ createFail CheckerST{..} reason = (,) d_id $
       Just d  -> (d, getStrById d)
       Nothing -> error "Have failure but no st_declconvr_id"
 
--- | Is the expression an application of a tactic data constructor?
--- Polymorphic constructors are applied to a type first in Core (@QED \@\@n@).
-isTacticCon :: String -> CoreExpr -> Bool
-isTacticCon str expr = case collectArgs expr of
-  (Var v, _) -> getStrById v == str
-  _          -> False
+-- | Is the annotation exactly the marker value from the \"Tactic\"
+-- module (e.g. @T.qed@)? Markers are structural: the checker
+-- recognizes the value itself instead of running it.
+isTacticMarker :: String -> CoreExpr -> Bool
+isTacticMarker occ expr = case expr of
+  Var v -> occNameString (getOccName v) == occ
+        && maybe False ((== "Tactic") . moduleNameString . moduleName)
+             (nameModule_maybe (idName v))
+  _     -> False
 
--- | Value arguments of an application spine, without type instantiations
-valArgsOf :: [CoreExpr] -> [CoreExpr]
-valArgsOf = filter (\case Type _ -> False; _ -> True)
-
-toTactic :: CoreExpr -> TacticN NameRef
-toTactic tactic_expr =
-  case collectArgs tactic_expr of
-    (Var side, args) -> case (getStrById side, valArgsOf args) of
-      ("L", [info])     -> L  (toRewrite info)
-      ("R", [info])     -> R  (toRewrite info)
-      ("Postulate", []) -> Postulate
-      _                 -> err
-    _ -> err
-  where
-    err = error $ "Unexpected expression structure for tactic, expected `L` or `R` applied to a rewrite, or `Postulate`.\nGot: " ++ prettyString tactic_expr
-
--- | Polymorphic rewrite constructors are applied to a type first
--- in Core (@Def \@\@n \'id@), so match on the application spine
--- with the type instantiations stripped.
-toRewrite :: CoreExpr -> RewriteN NameRef
-toRewrite rw_expr =
-  case collectArgs rw_expr of
-    (Var con, args) -> case (getStrById con, valArgsOf args) of
-      ("Beta", [])    -> Beta
-      ("Eta", [])     -> Eta
-      ("Def", [nm])   -> Def  (nameRefFromCore nm)
-      ("Prop", [nm])  -> Prop (nameRefFromCore nm)
-      ("Inst", [nm])  -> Inst (nameRefFromCore nm)
-      ("Custom", [nm])-> Custom (nameRefFromCore nm)
-      ("DefRec", [nm, App _ (Lit (LitNumber _ n))]) | n > 0 -> DefRec (nameRefFromCore nm) n
-      _               -> err
-    _ -> err
-  where
-    err = error $ "Unexpected expression structure for rewrite, expected `Beta`, `Eta`, `Def 'name'`, `Prop 'name'`, `Inst 'name'` or `DefRec 'name n > 0`.\nGot: " ++ prettyString rw_expr
-
--- | Recover a quoted name from its desugared TH quote in Core:
--- @mkNameG_v \"pkg\" \"module\" \"occname\"@
-nameRefFromCore :: CoreExpr -> NameRef
-nameRefFromCore name_expr =
-  case name_expr of
-    App (App (App (Var v) (App _ (Lit (LitString pkg))))
-                (App _ (Lit (LitString modul))))
-                (App _ (Lit (LitString occ)))
-      | getStrById v == "mkNameG_v" ->
-          NameRef { nrOcc = BS8.unpack occ
-                  , nrMod = Just (BS8.unpack modul)
-                  , nrPkg = Just (BS8.unpack pkg) }
-    _ -> error $ "Unexpected expression structure for quoted name.\nGot: " ++ prettyString name_expr
+isQedAnn, isPostulateAnn :: CoreExpr -> Bool
+isQedAnn      = isTacticMarker "qed"
+isPostulateAnn = isTacticMarker "postulate"
 
 
 mapPassStM :: (Monad m) => (a -> s -> m (b, s)) -> [a] -> s -> m [(b, s)]
@@ -469,197 +432,39 @@ analyzeModuleSt checkerST =
 
 
 ---- ANALYZE SINGLE CONVERSION
--- | Main function entry for analyzing single conversion
+-- | Main function entry for analyzing single conversion: run the
+-- compiled tactic on the transition's endpoints. The theorem comes
+-- from the kernel API whatever the tactic does; here the checker
+-- only verifies that it is about exactly this conversion, so the
+-- tactic cannot substitute an unrelated equation. This check is
+-- universal: it guards standard and user tactics alike.
 analyzeConvrs :: Conversion -> CheckerM Theorem
 analyzeConvrs Conversion{..} =
   do
     incCnvrsCounter
-    case cn_info of
-      Postulate -> return $ postThm cn_lhs cn_rhs
-      L info    -> analyze cn_lhs cn_rhs info
-      R info    -> symThm <$> analyze cn_rhs cn_lhs info
-      info      -> throwError $ "Unexpected converseion_info. Expected useful information. Get:" ++ prettyString info
-
-  where
-    -- Proves the transition theorem @expr ≡ control_expr@: the tactic
-    -- rewrites @expr@ and the kernel must reach @control_expr@.
-    analyze expr control_expr expr_info = do
-      let analyzeExpr = case expr_info of
-            Def  comment   -> analyzeDefConv  comment 0
-            Prop comment   -> analyzePropConv comment
-            Inst comment   -> analyzeInstConv comment
-            DefRec cmnt n  -> analyzeDefConv  cmnt n
-            Eta            -> analyzeEtaConv
-            Beta           -> analyzeBetaConv
-            Custom comment -> analyzeCustomConv comment
-      analyzeExpr control_expr expr
-
-
----- TACTICS
--- Each tactic selects where the rewrite applies (getFirstDiff /
--- getNAppearance), checks the target against the tactic's name, and
--- proposes a kernel step; the kernel validates the rewrite itself and
--- that the proposed site decomposes the rewritten line.
-
----- just believe that this is enought
--- | Function search of first diff between expression.
--- Returns the differing subexpression and the context it sits in;
--- @plugCtx ctx diff@ is always the inspected line.
-getFirstDiff :: CoreExpr -> CoreExpr -> CheckerM (CoreExpr, Ctx)
-getFirstDiff contrl_expr expr =
-  do
-    (d_expr, ctx, _) <- go ([], []) contrl_expr expr
-    logMsg $ "getFirstDiff result:" ++
-      "\ncntr_expr:\n" ++ prettyString contrl_expr ++
-      "\nexpr:\n" ++ prettyString d_expr ++ "\n"
-    return (d_expr, ctx)
-
-  where
-    go cm_envs (Lam cntr_b cntr_body) (Lam b body) = do
-      let new_cm_envs = bimap (cntr_b :) (b :) cm_envs
-      res <- go new_cm_envs cntr_body body
-      return $ updBuilder (CLam b) res
-    go cm_envs ce@(App _ (Type _)) e@(App _ (Type _)) = checkEq cm_envs ce e True
-    go cm_envs (App cntr_f cntr_arg) (App f arg) =
-      (go cm_envs cntr_f f <&>
-        \case
-          -- the diff extends up the application spine; the site is the
-          -- whole spine, so the context resets with every extension
-          (diff, _, True)    -> (App diff arg, Hole, True)
-          (diff, ctx, False) -> (diff, CAppF ctx arg, False))
-        <|> (go cm_envs cntr_arg arg <&> updBuilder (CAppA f))
-    go cm_envs ce e@(App _ _) = checkEq cm_envs ce e True
-    go cm_envs ce e = checkEq cm_envs ce e False
-
-    updBuilder updater (diff_expr, ctx, _) = (diff_expr, updater ctx, False)
-    checkEq cm_envs ce e is_collect
-      | alphaEqWithEnv cm_envs ce e = throwError $ "No difference." ++
-        "\n  cntr_expr: " ++ prettyString ce ++
-        "\n       expr: " ++ prettyString e ++ "\n"
-      | otherwise    = do
-        logMsg $ "Get diff:\n  cntr_expr: " ++ prettyString ce ++ "\n       expr: " ++ prettyString e ++ "\n"
-        return (e, Hole, is_collect)
-
-getNAppearance :: NameRef -> Integer -> CoreExpr -> CheckerM (CoreExpr, Ctx)
-getNAppearance comnt m expr = go m expr >>= (\(x, y, _) -> return (x, y))
-  where
-    go n (Lam b body) = go n body <&> updBuilder (CLam b)
-    go n (App f arg) = do
-      (new_e, new_ctx, new_n) <- go n f
-      if new_n <= 0
-        then return (new_e, CAppF new_ctx arg, new_n)
-        else go n arg <&> updBuilder (CAppA f)
-    go n f@(Var f_id) | nameMatchesId comnt f_id = return (f, Hole, n - 1)
-    go n e = return (e, Hole, n)
-
-    updBuilder updater (diff_expr, ctx, n) = (diff_expr, updater ctx, n)
-
--- | Analyze beta reduction conversions
-analyzeBetaConv :: CoreExpr -> CoreExpr -> CheckerM Theorem
-analyzeBetaConv control_expr expr =
-  do
-    logMsg "Evaluate beta-conversion"
-    -- kernelBeta proves @control_expr ≡ expr@ by normalizing both;
-    -- the transition goes the other way, hence symmetry
-    symThm <$> kernelBeta control_expr expr
-
--- | Run a user-defined tactic: a top-level 'Tactic.Tactic' value of
--- the proof module, loaded by 'resolveCustomTactics'. The tactic
--- builds its theorem with the kernel API; here the checker only
--- verifies that the theorem is about exactly this conversion's
--- endpoints, so the tactic cannot substitute an unrelated equation.
-analyzeCustomConv :: NameRef -> CoreExpr -> CoreExpr -> CheckerM Theorem
-analyzeCustomConv comment control_expr expr =
-  do
-    logMsg "Evaluate custom tactic"
-    tactic <- lookupTactic
-    mthm <- zoomKernel (tactic expr control_expr)
-    case mthm of
-      Nothing -> throwError $
-        "Custom tactic `" ++ show comment ++ "` gave no proof."
-      Just thm
-        | alphaEq (thmLeft thm) expr && alphaEq (thmRight thm) control_expr -> return thm
-        | otherwise -> throwError $
-            "Custom tactic `" ++ show comment ++ "` returned a theorem about other terms:" ++
-            "\n  proved: " ++ prettyString (thmLeft thm) ++
-            "\n     and: " ++ prettyString (thmRight thm) ++
-            "\n  but the conversion is: " ++ prettyString expr ++
-            "\n                    ==: " ++ prettyString control_expr ++ "\n"
+    if isPostulateAnn cn_ann
+      then return $ postThm cn_lhs cn_rhs
+      else do
+        tactic <- lookupTactic
+        mthm <- zoomKernel (tactic cn_lhs cn_rhs)
+        case mthm of
+          Nothing -> throwError $
+            "Tactic " ++ prettyString cn_ann ++ " gave no proof."
+          Just thm
+            | alphaEq (thmLeft thm) cn_lhs && alphaEq (thmRight thm) cn_rhs -> return thm
+            | otherwise -> throwError $
+                "Tactic " ++ prettyString cn_ann ++ " returned a theorem about other terms:" ++
+                "\n  proved: " ++ prettyString (thmLeft thm) ++
+                "\n     and: " ++ prettyString (thmRight thm) ++
+                "\n  but the conversion is: " ++ prettyString cn_lhs ++
+                "\n                    ==: " ++ prettyString cn_rhs ++ "\n"
   where
     lookupTactic = do
       tactics <- gets st_tactics
-      case lookup (show comment) tactics of
+      case lookup (prettyString cn_ann) tactics of
         Just (Right t) -> return t
         Just (Left err) -> throwError err
         Nothing -> throwError $
-          "Internal error. Custom tactic is not loaded: " ++ show comment
-
--- | Analyze Def annotated conversions
-analyzeDefConv :: NameRef -> Integer -> CoreExpr -> CoreExpr -> CheckerM Theorem
-analyzeDefConv comment n control_expr expr =
-  do
-    logMsg "Evaluate def-conversion"
-    (diff_expr, ctx) <-
-      if n <= 0
-        then getFirstDiff control_expr expr
-        else getNAppearance comment n expr
-    let (func, args) = collectArgs diff_expr
-    func_id         <- checkComment func
-    kernelStep expr (DefAt ctx func_id args) control_expr
-
-  where
-    checkComment :: CoreExpr -> CheckerM Id
-    checkComment (Var func_id)
-      | nameMatchesId comment func_id = return func_id
-      | otherwise                     = throwError $
-        "Applied function_id does not match comment:" ++
-        "\n Expected: " ++ show comment ++
-        "\n Got     : " ++ prettyString func_id
-    checkComment e = throwError $ "Applied expression not a function call!\nGot: " ++ prettyString e
-
--- | Analyze Prop annotated conversions
-analyzePropConv :: NameRef -> CoreExpr -> CoreExpr -> CheckerM Theorem
-analyzePropConv comment control_expr expr =
-  do
-    logMsg "Evaluate prop-conversion"
-    (diff_expr, ctx) <- getFirstDiff control_expr expr
-    postl_defs       <- gets (st_postldefs . st_kernel)
-    let matchedPstls  = filter (nameMatchesId comment . pstl_id) postl_defs
-    pstl <- case matchedPstls of
-      [pstl] -> return pstl
-      (_:_)  -> throwError $ "Unexpected postulate. Found more than one matched with comment `" ++ show comment ++ "`"
-      []     -> throwError $ "Unexpected postulate. Not found match with comment `"             ++ show comment ++ "`"
-
-    case collectArgs diff_expr of
-      (Var _, _) -> return ()
-      _          -> throwError $ "Not implemented: " ++ "postl dif not var."
-    kernelStep expr (RuleAt ctx diff_expr pstl) control_expr
+          "Internal error. Tactic is not loaded: " ++ prettyString cn_ann
 
 
--- | Analyze Inst annotated conversions
-analyzeInstConv :: NameRef -> CoreExpr -> CoreExpr -> CheckerM Theorem
-analyzeInstConv comment control_expr expr =
-  do
-    logMsg "Evaluate inst-conversion"
-    (diff_expr, ctx) <- getFirstDiff control_expr expr
-    let (func, _) = collectArgs diff_expr
-    _  <- checkComment func
-    kernelStep expr (InstAt ctx diff_expr) control_expr
-
-  where
-    checkComment :: CoreExpr -> CheckerM Id
-    checkComment (Var func_id)
-      | nameMatchesId comment func_id = return func_id
-      | otherwise  = throwError $
-        "Applied function_id does not match comment:" ++
-        "\n Expected: " ++ show comment ++
-        "\n Got     : " ++ prettyString func_id
-    checkComment e = throwError $ "Applied expression not a function call!\nGot: " ++ prettyString e
-
--- | Analyze eta reduction conversions
-analyzeEtaConv :: CoreExpr -> CoreExpr -> CheckerM Theorem
-analyzeEtaConv control_expr expr =
-  do
-    logMsg "Evaluate eta-reduction"
-    (diff_expr, ctx) <- getFirstDiff control_expr expr
-    kernelStep expr (EtaAt ctx diff_expr) control_expr

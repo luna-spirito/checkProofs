@@ -51,6 +51,7 @@ module Kernel
   , Ctx(..)
   , alphaEq
   , alphaEqWithEnv
+  , prettyString
     -- * Trusted services and registry
   , madePostulate
   , inlineLetsIgnoreCast

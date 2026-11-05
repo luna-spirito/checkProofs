@@ -6,18 +6,22 @@ License     : MIT
 module AstInfo
   ( NameRef(..)
   , nameMatchesId
+  , nameRefFromCore
+  , annNameRefs
   , Conversion(..)
   , DeclConversions
   , ReportFail
   , Report
   ) where
 
-import GHC.Core ( CoreExpr )
+import GHC.Core ( CoreExpr, Expr ( App, Var, Lit ) )
+import GHC.Types.Literal ( Literal ( LitString ) )
 import GHC.Types.Id ( Id )
 import GHC.Plugins ( idName, getOccName, occNameString, nameModule_maybe
                    , moduleName, moduleNameString, moduleUnit, unitString )
-
-import ProofBase ( TacticN )
+import qualified Data.ByteString.Char8 as BS8
+import Data.Generics.Uniplate.Data (universe)
+import Data.Maybe (mapMaybe)
 
 -- | Name of a tactic target, decoded from its desugared TH quote.
 -- Occurrence name is always present; module and package only when
@@ -44,13 +48,32 @@ nameMatchesId NameRef{ nrOcc = occ, nrMod = mmod, nrPkg = mpkg } var =
          && maybe True (\pkg -> pkg == unitString (moduleUnit id_mod)) mpkg
        _ -> True
 
+-- | Recover a quoted name from its desugared TH quote in Core:
+-- @mkNameG_v \"pkg\" \"module\" \"occname\"@, if the expression is one.
+nameRefFromCore :: CoreExpr -> Maybe NameRef
+nameRefFromCore name_expr =
+  case name_expr of
+    App (App (App (Var v) (App _ (Lit (LitString pkg))))
+                (App _ (Lit (LitString modul))))
+                (App _ (Lit (LitString occ)))
+      | occNameString (getOccName v) == "mkNameG_v" ->
+          Just NameRef { nrOcc = BS8.unpack occ
+                       , nrMod = Just (BS8.unpack modul)
+                       , nrPkg = Just (BS8.unpack pkg) }
+    _ -> Nothing
+
+-- | All quoted names appearing anywhere in an annotation expression.
+annNameRefs :: CoreExpr -> [NameRef]
+annNameRefs = mapMaybe nameRefFromCore . universe
+
 -- | Represents a conversion between two Core expressions.
 --
 -- The conversion stores:
 --
 -- * the left-hand side expression
 -- * the right-hand side expression
--- * information about operation
+-- * the tactic annotation itself: the desugared Core expression of
+--   type 'Tactic.Tactic' that 'CheckProofs' compiles and runs
 data Conversion = Conversion {
   -- | Left-hand side expression.
   cn_lhs  :: CoreExpr,
@@ -58,8 +81,8 @@ data Conversion = Conversion {
   -- | Right-hand side expression.
   cn_rhs  :: CoreExpr,
 
-  -- | Conversion tactic.
-  cn_info :: TacticN NameRef
+  -- | Tactic annotation: desugared expression of type @Tactic@.
+  cn_ann  :: CoreExpr
 }
 
 -- | All conversions associated with a declaration identifier.
