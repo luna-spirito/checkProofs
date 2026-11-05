@@ -1,13 +1,7 @@
 ANALUZING FILE: examples/ProofsFailure.hs
 
-monad2LawArrow_wrongDef f
-    >>=
-      @((->) a)
-      ($fMonadFUN @a)
-      @a
-      @a
-      f
-      (return @((->) a) ($fMonadFUN @a) @a)
+monad2LawArrow_wrongDef f :: (a -> a) -> a -> a
+    (>>=) f return
     ==> f
     error: Error. Not equal.
 
@@ -16,23 +10,14 @@ monad2LawArrow_wrongDef f
 
                Got: \ (r_a1opT :: a_a1owU) ->
              const @a_a1owU @a_a1owU (f_a1opS r_a1opT) r_a1opT
-mjfr2 $dAltMonad_a1ouJ
-    . @(m (m a))
-      @(m a)
-      @(m a)
-      (joi @m $dAltMonad_a1ouJ @a)
-      (fmap
-         @m
-         ($p1AltMonad @m $dAltMonad_a1ouJ)
-         @a
-         @(m a)
-         (ret @m $dAltMonad_a1ouJ @a))
-    ==> id @(m a)
-composeLeftNeutral f
-    . @b @b @a (id @b) f
+mjfr2 :: AltMonad m => m a -> m a
+    (.) joi (fmap ret)
+    ==> id
+composeLeftNeutral f :: (a -> b) -> a -> b
+    (.) id f
     ==> f
-fish2_skipStep $dAltMonad_a1ovK k
-    >=>.. @m @a @b @b $dAltMonad_a1ovK k (ret @m $dAltMonad_a1ovK @b)
+fish2_skipStep k :: AltMonad m => (a -> m b) -> a -> m b
+    (>=>..) k ret
     ==> k
     error: Error. Not equal.
 

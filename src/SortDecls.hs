@@ -66,7 +66,7 @@ kahnOrder edges = go [] (map keyOf edges)
     depsOf k           = concat [ds | (_, k', ds) <- edges, k' == k]
     go _     []        = []
     go placed waiting  =
-      let ready = [k | k <- waiting, all (`elem` placed) (depsOf k)]
+      let ready = [kv | kv <- waiting, all (`elem` placed) (depsOf kv)]
           k     = minimumBy (compare `on` (spanKey . declOf)) ready
       in declOf k : go (k : placed) (filter (/= k) waiting)
 

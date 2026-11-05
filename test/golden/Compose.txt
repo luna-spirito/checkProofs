@@ -1,22 +1,18 @@
 ANALUZING FILE: examples/Compose.hs
 
-composeAssoc f g h
-    . @c @d @a f (. @b @c @a g h)
-    ==> . @b @d @a (. @c @d @b f g) h
-composeLeftNeutral f
-    . @b @b @a (id @b) f
+composeAssoc f g h :: (c -> d) -> (b -> c) -> (a -> b) -> a -> d
+    (.) f ((.) g h)
+    ==> (.) ((.) f g) h
+composeLeftNeutral f :: (a -> b) -> a -> b
+    (.) id f
     ==> f
-composeRightNeutral f
-    . @a @b @a f (id @a)
+composeRightNeutral f :: (a -> b) -> a -> b
+    (.) f id
     ==> f
-flipFlipIsId
-    . @(b -> a -> c)
-      @(a -> b -> c)
-      @(a -> b -> c)
-      (flip @b @a @c)
-      (flip @a @b @c)
-    ==> id @(a -> b -> c)
-flipFlipIsId' f x y
-    flip @b @a @c (flip @a @b @c f) x y
+flipFlipIsId :: (a -> b -> c) -> a -> b -> c
+    (.) flip flip
+    ==> id
+flipFlipIsId' f x y :: (a -> b -> c) -> a -> b -> c
+    flip (flip f) x y
     ==> f x y
 proved: 5, failed: 0

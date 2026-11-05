@@ -1,162 +1,27 @@
 ANALUZING FILE: examples/ExamplesNotImpl.hs
 
-app0LawCmps $dApplicative_aNkY $dApplicative_aNkZ g ds_dOqn
-    <*>
-      @(Cmps f g)
-      ($fApplicativeCmps @f @g $dApplicative_aNkY $dApplicative_aNkZ)
-      @a
-      @b
-      (pure
-         @(Cmps f g)
-         ($fApplicativeCmps @f @g $dApplicative_aNkY $dApplicative_aNkZ)
-         @(a -> b)
-         g)
-      ds_dOqn
-    ==> fmap
-          @(Cmps f g)
-          ($fFunctorCmps
-             @f
-             @g
-             ($p1Applicative @f $dApplicative_aNkY)
-             ($p1Applicative @g $dApplicative_aNkZ))
-          @a
-          @b
-          g
-          ds_dOqn
+app0LawCmps g ds_dOqn :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
+    (<*>) (pure g) ds_dOqn
+    ==> fmap g ds_dOqn
     error: Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
-app2LawCmps $dApplicative_aNq0 $dApplicative_aNq1 ds_dOqE a
-    <*>
-      @(Cmps f g)
-      ($fApplicativeCmps @f @g $dApplicative_aNq0 $dApplicative_aNq1)
-      @a
-      @b
-      ds_dOqE
-      (pure
-         @(Cmps f g)
-         ($fApplicativeCmps @f @g $dApplicative_aNq0 $dApplicative_aNq1)
-         @a
-         a)
-    ==> <*>
-          @(Cmps f g)
-          ($fApplicativeCmps @f @g $dApplicative_aNq0 $dApplicative_aNq1)
-          @(a -> b)
-          @b
-          (pure
-             @(Cmps f g)
-             ($fApplicativeCmps @f @g $dApplicative_aNq0 $dApplicative_aNq1)
-             @((a -> b) -> b)
-             (\ (v_B2 :: a -> b) -> $ @a @b v_B2 a))
-          ds_dOqE
+app2LawCmps ds_dOqE a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
+    (<*>) ds_dOqE (pure a)
+    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_dOqE
     error: Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
-app3LawCmps $dApplicative_aNC1 $dApplicative_aNC2 g a
-    <*>
-      @(Cmps f g)
-      ($fApplicativeCmps @f @g $dApplicative_aNC1 $dApplicative_aNC2)
-      @a
-      @b
-      (pure
-         @(Cmps f g)
-         ($fApplicativeCmps @f @g $dApplicative_aNC1 $dApplicative_aNC2)
-         @(a -> b)
-         g)
-      (pure
-         @(Cmps f g)
-         ($fApplicativeCmps @f @g $dApplicative_aNC1 $dApplicative_aNC2)
-         @a
-         a)
-    ==> pure
-          @(Cmps f g)
-          ($fApplicativeCmps @f @g $dApplicative_aNC1 $dApplicative_aNC2)
-          @b
-          (g a)
+app3LawCmps g a :: (Applicative f, Applicative g) => (a -> b) -> a -> Cmps f g b
+    (<*>) (pure g) (pure a)
+    ==> pure (g a)
     error: Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
-lemma0 $dApplicative_aNcM hs gs as
-    . @(f (a -> b) -> f (a -> c))
-      @(f (a -> b) -> f a -> f c)
-      @(f (b -> c))
-      (. @(f (a -> c))
-         @(f a -> f c)
-         @(f (a -> b))
-         (<*> @f $dApplicative_aNcM @a @c))
-      (. @(f ((a -> b) -> a -> c))
-         @(f (a -> b) -> f (a -> c))
-         @(f (b -> c))
-         (<*> @f $dApplicative_aNcM @(a -> b) @(a -> c))
-         (<*>
-            @f
-            $dApplicative_aNcM
-            @(b -> c)
-            @((a -> b) -> a -> c)
-            (pure
-               @f
-               $dApplicative_aNcM
-               @((b -> c) -> (a -> b) -> a -> c)
-               (. @b @c @a))))
-      hs
-      gs
-      as
-    ==> . @((f (a -> b) -> f a -> f b) -> f (a -> b) -> f a -> f c)
-          @(f (a -> b) -> f a -> f c)
-          @(f (b -> c))
-          (\ (v_B2
-                :: (f (a -> b) -> f a -> f b) -> f (a -> b) -> f a -> f c) ->
-             $ @(f (a -> b) -> f a -> f b)
-               @(f (a -> b) -> f a -> f c)
-               v_B2
-               (<*> @f $dApplicative_aNcM @a @b))
-          (. @((f a -> f b) -> f a -> f c)
-             @((f (a -> b) -> f a -> f b) -> f (a -> b) -> f a -> f c)
-             @(f (b -> c))
-             (. @(f a -> f b) @(f a -> f c) @(f (a -> b)))
-             (. @(f b -> f c)
-                @((f a -> f b) -> f a -> f c)
-                @(f (b -> c))
-                (. @(f b) @(f c) @(f a))
-                (<*> @f $dApplicative_aNcM @b @c)))
-          hs
-          gs
-          as
+lemma0 hs gs as :: Applicative f => f (b -> c) -> f (a -> b) -> f a -> f c
+    (.) ((.) (<*>)) ((.) (<*>) ((<*>) (pure (.)))) hs gs as
+    ==> (.) (\ v_B2 -> ($) v_B2 (<*>)) ((.) (.) ((.) (.) (<*>))) hs gs as
     error: Unexpected postulate. Not found match with comment `ExampleNotImpl.a4`
-app4LawCmps $dApplicative_aNGS $dApplicative_aNGT ds_dOrg ds_dOrh ds_dOri
-    <*>
-      @(Cmps f g)
-      ($fApplicativeCmps @f @g $dApplicative_aNGS $dApplicative_aNGT)
-      @a
-      @c
-      (<*>
-         @(Cmps f g)
-         ($fApplicativeCmps @f @g $dApplicative_aNGS $dApplicative_aNGT)
-         @(a -> b)
-         @(a -> c)
-         (<*>
-            @(Cmps f g)
-            ($fApplicativeCmps @f @g $dApplicative_aNGS $dApplicative_aNGT)
-            @(b -> c)
-            @((a -> b) -> a -> c)
-            (pure
-               @(Cmps f g)
-               ($fApplicativeCmps @f @g $dApplicative_aNGS $dApplicative_aNGT)
-               @((b -> c) -> (a -> b) -> a -> c)
-               (. @b @c @a))
-            ds_dOrg)
-         ds_dOrh)
-      ds_dOri
-    ==> <*>
-          @(Cmps f g)
-          ($fApplicativeCmps @f @g $dApplicative_aNGS $dApplicative_aNGT)
-          @b
-          @c
-          ds_dOrg
-          (<*>
-             @(Cmps f g)
-             ($fApplicativeCmps @f @g $dApplicative_aNGS $dApplicative_aNGT)
-             @a
-             @b
-             ds_dOrh
-             ds_dOri)
+app4LawCmps ds_dOrg ds_dOrh ds_dOri :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
+    (<*>) ((<*>) ((<*>) (pure (.)) ds_dOrg) ds_dOrh) ds_dOri
+    ==> (<*>) ds_dOrg ((<*>) ds_dOrh ds_dOri)
     error: Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
-functor1LawState ds_dOpX
-    fmap @(State s) ($fFunctorState @s) @b @b (id @b) ds_dOpX
+functor1LawState ds_dOpX :: State s b -> State s b
+    fmap id ds_dOpX
     ==> ds_dOpX
     error: Applied expression not a function call!
            Got: case (ds_dOpX

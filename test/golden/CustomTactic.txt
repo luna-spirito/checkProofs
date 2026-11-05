@@ -1,12 +1,12 @@
 ANALUZING FILE: examples/CustomTactic.hs
 
-betaChar
+betaChar :: Char
     C# 'b'#
     ==> C# 'b'#
-revBetaChar
+revBetaChar :: Char
     C# 'b'#
     ==> C# 'b'#
-failChar
+failChar :: Char
     C# 'a'#
     ==> C# 'b'#
     error: Tactic never gave no proof.

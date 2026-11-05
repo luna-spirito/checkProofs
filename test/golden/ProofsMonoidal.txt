@@ -1,30 +1,14 @@
 ANALUZING FILE: examples/ProofsMonoidal.hs
 
-ml1 $dMonoidal_a2ffZ bs
-    fmap
-      @f
-      ($p1Monoidal @f $dMonoidal_a2ffZ)
-      @((), b)
-      @b
-      (snd @() @b)
-      (*&* @f $dMonoidal_a2ffZ @() @b (unit @f $dMonoidal_a2ffZ) bs)
+ml1 bs :: Monoidal f => f b -> f b
+    fmap snd ((*&*) unit bs)
     ==> bs
-ml2 $dMonoidal_a2fmR as
-    fmap
-      @f
-      ($p1Monoidal @f $dMonoidal_a2fmR)
-      @(a, ())
-      @a
-      (fst @a @())
-      (*&* @f $dMonoidal_a2fmR @a @() as (unit @f $dMonoidal_a2fmR))
+ml2 as :: Monoidal f => f a -> f a
+    fmap fst ((*&*) as unit)
     ==> as
-isoTriple
-    . @(a, (b, c))
-      @((a, b), c)
-      @((a, b), c)
-      (r2l @a @b @c)
-      (l2r @a @b @c)
-    ==> id @((a, b), c)
+isoTriple :: ((a, b), c) -> ((a, b), c)
+    (.) r2l l2r
+    ==> id
     error: Error in analyzeEtaConv:
            \ (ds_d2g8d :: ((a_a2es7, b_a2es8), c_a2es9)) ->
              case ds_d2g8d of { (ds_d2g8f, c_a2dIO) ->
@@ -37,13 +21,9 @@ isoTriple
                ((a_a2dIM, b_a2dIN), c_a2dIO)
              }
              }
-isoTriple'
-    . @((a, b), c)
-      @(a, (b, c))
-      @(a, (b, c))
-      (l2r @a @b @c)
-      (r2l @a @b @c)
-    ==> id @(a, (b, c))
+isoTriple' :: (a, (b, c)) -> (a, (b, c))
+    (.) l2r r2l
+    ==> id
     error: Error in analyzeEtaConv:
            \ (ds_d2g8v :: (a_a2eu1, (b_a2eu2, c_a2eu3))) ->
              case ds_d2g8v of { (a_a2dJ5, ds_d2g8x) ->
@@ -56,306 +36,92 @@ isoTriple'
                (a_a2dJ5, (b_a2dJ6, c_a2dJ7))
              }
              }
-ml3 $dMonoidal_a2evZ as bs cs
-    fmap
-      @f
-      ($p1Monoidal @f $dMonoidal_a2evZ)
-      @(a, (b, c))
-      @((a, b), c)
-      (r2l @a @b @c)
-      (*&*
-         @f
-         $dMonoidal_a2evZ
-         @a
-         @(b, c)
-         as
-         (*&* @f $dMonoidal_a2evZ @b @c bs cs))
+ml3 as bs cs :: Monoidal f => f a -> f b -> f c -> f ((a, b), c)
+    fmap r2l ((*&*) as ((*&*) bs cs))
     ==> cs
-ml3' $dMonoidal_a2ewP as bs cs
-    *&*
-      @f
-      $dMonoidal_a2ewP
-      @a
-      @(b, c)
-      as
-      (*&* @f $dMonoidal_a2ewP @b @c bs cs)
-    ==> fmap
-          @f
-          ($p1Monoidal @f $dMonoidal_a2ewP)
-          @((a, b), c)
-          @(a, (b, c))
-          (l2r @a @b @c)
-          (*&*
-             @f
-             $dMonoidal_a2ewP
-             @(a, b)
-             @c
-             (*&* @f $dMonoidal_a2ewP @a @b as bs)
-             cs)
+ml3' as bs cs :: Monoidal f => f a -> f b -> f c -> f (a, (b, c))
+    (*&*) as ((*&*) bs cs)
+    ==> fmap l2r ((*&*) ((*&*) as bs) cs)
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
-ml4 $dMonoidal_a2emt g h as bs
-    fmap
-      @f
-      ($p1Monoidal @f $dMonoidal_a2emt)
-      @(a1, b1)
-      @(a2, b2)
-      (\ (ds_d2g7K :: (a1, b1)) ->
-         case ds_d2g7K of { (x, y) -> (g x, h y) })
-      (*&* @f $dMonoidal_a2emt @a1 @b1 as bs)
-    ==> fmap @f ($p1Monoidal @f $dMonoidal_a2emt) @b1 @b2 h bs
-mono1LawMaybe ds_d2gbh
-    fmap
-      @Maybe
-      $fFunctorMaybe
-      @((), a)
-      @a
-      (snd @() @a)
-      (*&*
-         @Maybe
-         $fMonoidalMaybe
-         @()
-         @a
-         (unit @Maybe $fMonoidalMaybe)
-         (Nothing @a))
-    ==> Just @a x
+ml4 g h as bs :: Monoidal f => (a1 -> a2) -> (b1 -> b2) -> f a1 -> f b1 -> f (a2, b2)
+    fmap (\ ds_d2g7K -> case ds_d2g7K of { (,) x y -> (,) (g x) (h y) }) ((*&*) as bs)
+    ==> fmap h bs
+mono1LawMaybe ds_d2gbh :: Maybe a -> Maybe a
+    fmap snd ((*&*) unit Nothing)
+    ==> Just x
     error: Applied function_id does not match comment:
             Expected: ProofsMonoidal.*&*
             Got     : fmap
-mono2LawMaybe ds_d2gbI
-    fmap
-      @Maybe
-      $fFunctorMaybe
-      @(a, ())
-      @a
-      (fst @a @())
-      (*&*
-         @Maybe
-         $fMonoidalMaybe
-         @a
-         @()
-         (Nothing @a)
-         (unit @Maybe $fMonoidalMaybe))
-    ==> Just @a x
+mono2LawMaybe ds_d2gbI :: Maybe a -> Maybe a
+    fmap fst ((*&*) Nothing unit)
+    ==> Just x
     error: Applied function_id does not match comment:
             Expected: ProofsMonoidal.*&*
             Got     : fmap
-mono3LawMaybe ds_d2g8T bs cs
-    fmap
-      @Maybe
-      $fFunctorMaybe
-      @(a, (b, c))
-      @((a, b), c)
-      (r2l @a @b @c)
-      (*&*
-         @Maybe
-         $fMonoidalMaybe
-         @a
-         @(b, c)
-         (Nothing @a)
-         (*&* @Maybe $fMonoidalMaybe @b @c bs cs))
-    ==> Just @c c
+mono3LawMaybe ds_d2g8T bs cs :: Maybe a -> Maybe b -> Maybe c -> Maybe ((a, b), c)
+    fmap r2l ((*&*) Nothing ((*&*) bs cs))
+    ==> Just c
     error: Function definition not found for:
            $fFunctorMaybe
-monLaw1 $dApplicative_a2fiL as
-    fmap
-      @f
-      ($p1Applicative @f $dApplicative_a2fiL)
-      @((), b)
-      @b
-      (snd @() @b)
-      (pair'
-         @f @() @b $dApplicative_a2fiL (unit' @f $dApplicative_a2fiL) as)
+monLaw1 as :: Applicative f => f b -> f b
+    fmap snd (pair' unit' as)
     ==> as
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a3`
-monLaw2 $dApplicative_a2fpU as
-    fmap
-      @f
-      ($p1Applicative @f $dApplicative_a2fpU)
-      @(b, ())
-      @b
-      (fst @b @())
-      (pair'
-         @f @b @() $dApplicative_a2fpU as (unit' @f $dApplicative_a2fpU))
+monLaw2 as :: Applicative f => f b -> f b
+    fmap fst (pair' as unit')
     ==> as
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a3`
-lemmaML2
-    . @(c, ())
-      @c
-      @c
-      (fst @c @())
-      (. @(() -> (c, ()))
-         @(c, ())
-         @c
-         (\ (v_B2 :: () -> (c, ())) -> $ @() @(c, ()) v_B2 ())
-         (\ (ds_d2gc9 :: c) (ds_d2gca :: ()) -> (ds_d2gc9, ds_d2gca)))
-    ==> id @c
+lemmaML2 :: c -> c
+    (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2gc9 ds_d2gca -> (,) ds_d2gc9 ds_d2gca))
+    ==> id
     error: Applied function_id does not match comment:
             Expected: ProofBase.id
             Got     : x_a2dJW
-lemmaML3'
-    . @((a2 -> a3 -> (a2, a3)) -> a2 -> a3 -> (a1, (a2, a3)))
-      @(a2 -> a3 -> (a1, (a2, a3)))
-      @a1
-      (\ (v_B2
-            :: (a2 -> a3 -> (a2, a3)) -> a2 -> a3 -> (a1, (a2, a3))) ->
-         $ @(a2 -> a3 -> (a2, a3))
-           @(a2 -> a3 -> (a1, (a2, a3)))
-           v_B2
-           (\ (ds_d2g73 :: a2) (ds_d2g74 :: a3) -> (ds_d2g73, ds_d2g74)))
-      (. @((a3 -> (a2, a3)) -> a3 -> (a1, (a2, a3)))
-         @((a2 -> a3 -> (a2, a3)) -> a2 -> a3 -> (a1, (a2, a3)))
-         @a1
-         (. @(a3 -> (a2, a3)) @(a3 -> (a1, (a2, a3))) @a2)
-         (. @((a2, a3) -> (a1, (a2, a3)))
-            @((a3 -> (a2, a3)) -> a3 -> (a1, (a2, a3)))
-            @a1
-            (. @(a2, a3) @(a1, (a2, a3)) @a3)
-            (\ (ds_d2g75 :: a1) (ds_d2g76 :: (a2, a3)) ->
-               (ds_d2g75, ds_d2g76))))
-    ==> \ (x :: a1) -> genR @a1 @a2 @a3 x
-lemmaML3''
-    . @(a2 -> (a1, a2))
-      @(a2 -> a3 -> ((a1, a2), a3))
-      @a1
-      (. @(a1, a2)
-         @(a3 -> ((a1, a2), a3))
-         @a2
-         (\ (ds_d2g6T :: (a1, a2)) (ds_d2g6U :: a3) ->
-            (ds_d2g6T, ds_d2g6U)))
-      (\ (ds_d2g6V :: a1) (ds_d2g6W :: a2) -> (ds_d2g6V, ds_d2g6W))
-    ==> \ (x :: a1) (y :: a2) (ds_d2g72 :: a3) -> ((x, y), ds_d2g72)
-lemmaML3'''
-    . @(b -> c -> (a, (b, c)))
-      @(b -> c -> ((a, b), c))
-      @a
-      (. @(c -> (a, (b, c)))
-         @(c -> ((a, b), c))
-         @b
-         (. @(a, (b, c)) @((a, b), c) @c (r2l @a @b @c)))
-      (genR @a @b @c)
-    ==> \ (x :: a) (y :: b) (z :: c) -> r2l @a @b @c (x, (y, z))
-monLaw3 $dApplicative_a2eEQ as bs cs
-    fmap
-      @f
-      ($p1Applicative @f $dApplicative_a2eEQ)
-      @(a, (b, c))
-      @((a, b), c)
-      (r2l @a @b @c)
-      (pair'
-         @f
-         @a
-         @(b, c)
-         $dApplicative_a2eEQ
-         as
-         (pair' @f @b @c $dApplicative_a2eEQ bs cs))
+lemmaML3' :: a1 -> a2 -> a3 -> (a1, (a2, a3))
+    (.) (\ v_B2 -> ($) v_B2 (\ ds_d2g73 ds_d2g74 -> (,) ds_d2g73 ds_d2g74)) ((.) (.) ((.) (.) (\ ds_d2g75 ds_d2g76 -> (,) ds_d2g75 ds_d2g76)))
+    ==> \ x -> genR x
+lemmaML3'' :: a1 -> a2 -> a3 -> ((a1, a2), a3)
+    (.) ((.) (\ ds_d2g6T ds_d2g6U -> (,) ds_d2g6T ds_d2g6U)) (\ ds_d2g6V ds_d2g6W -> (,) ds_d2g6V ds_d2g6W)
+    ==> \ x y ds_d2g72 -> (,) ((,) x y) ds_d2g72
+lemmaML3''' :: a -> b -> c -> ((a, b), c)
+    (.) ((.) ((.) r2l)) genR
+    ==> \ x y z -> r2l ((,) x ((,) y z))
+monLaw3 as bs cs :: Applicative f => f a -> f b -> f c -> f ((a, b), c)
+    fmap r2l (pair' as (pair' bs cs))
     ==> cs
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a4`
-lem0' g
-    . @(b -> c, b)
-      @c
-      @(a, b)
-      (apP @b @c)
-      (*** @a @(b -> c) @b @b g (id @b))
-    ==> uncurry @a @b @c g
+lem0' g :: (a -> b -> c) -> (a, b) -> c
+    (.) apP ((***) g id)
+    ==> uncurry g
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lem0`
-lem0'' g
-    . @(b -> c, b)
-      @c
-      @(b -> c, a)
-      (apP @b @c)
-      (*** @(b -> c) @(b -> c) @a @b (id @(b -> c)) g)
-    ==> uncurry @(b -> c) @a @c (\ (v_B2 :: b -> c) -> . @b @c @a v_B2 g)
+lem0'' g :: (a -> b) -> (b -> c, a) -> c
+    (.) apP ((***) id g)
+    ==> uncurry (\ v_B2 -> (.) v_B2 g)
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lem0`
-lem1 $dMonoidal_a2fBm g as bs
-    fmap
-      @f
-      ($p1Monoidal @f $dMonoidal_a2fBm)
-      @(b -> c, b)
-      @c
-      (apP @b @c)
-      (*&*
-         @f
-         $dMonoidal_a2fBm
-         @(b -> c)
-         @b
-         (fmap @f ($p1Monoidal @f $dMonoidal_a2fBm) @a @(b -> c) g as)
-         bs)
-    ==> fmap
-          @f
-          ($p1Monoidal @f $dMonoidal_a2fBm)
-          @(a, b)
-          @c
-          (. @(b -> c, b)
-             @c
-             @(a, b)
-             (apP @b @c)
-             (*** @a @(b -> c) @b @b g (id @b)))
-          (*&* @f $dMonoidal_a2fBm @a @b as bs)
+lem1 g as bs :: Monoidal f => (a -> b -> c) -> f a -> f b -> f c
+    fmap apP ((*&*) (fmap g as) bs)
+    ==> fmap ((.) apP ((***) g id)) ((*&*) as bs)
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
-lem2 $dMonoidal_a2fGJ g hs as
-    fmap
-      @f
-      ($p1Monoidal @f $dMonoidal_a2fGJ)
-      @(b -> c, b)
-      @c
-      (apP @b @c)
-      (*&*
-         @f
-         $dMonoidal_a2fGJ
-         @(b -> c)
-         @b
-         hs
-         (fmap @f ($p1Monoidal @f $dMonoidal_a2fGJ) @a @b g as))
-    ==> fmap
-          @f
-          ($p1Monoidal @f $dMonoidal_a2fGJ)
-          @(b -> c, a)
-          @c
-          (. @(b -> c, b)
-             @c
-             @(b -> c, a)
-             (apP @b @c)
-             (*** @(b -> c) @(b -> c) @a @b (id @(b -> c)) g))
-          (*&* @f $dMonoidal_a2fGJ @(b -> c) @a hs as)
+lem2 g hs as :: Monoidal f => (a -> b) -> f (b -> c) -> f a -> f c
+    fmap apP ((*&*) hs (fmap g as))
+    ==> fmap ((.) apP ((***) id g)) ((*&*) hs as)
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
-lemmaAL0 g
-    uncurry @a @b @c (const @(b -> c) @a g)
-    ==> \ (p :: (a, b)) -> g (snd @a @b p)
+lemmaAL0 g :: (b -> c) -> (a, b) -> c
+    uncurry (const g)
+    ==> \ p -> g (snd p)
     error: Error in analyzeEtaConv:
            uncurry
              @a_a2fOA
              @b_a2fOy
              @c_a2fOz
              (const @(b_a2fOy -> c_a2fOz) @a_a2fOA g_a2dLm)
-appLaw0 $dMonoidal_a2fPM g as
-    ap'
-      @f
-      @a
-      @b
-      $dMonoidal_a2fPM
-      (pure' @f @(a -> b) $dMonoidal_a2fPM g)
-      as
-    ==> fmap
-          @f
-          ($p1Monoidal @f $dMonoidal_a2fPM)
-          @a
-          @b
-          g
-          (fmap
-             @f
-             ($p1Monoidal @f $dMonoidal_a2fPM)
-             @((), a)
-             @a
-             (snd @() @a)
-             (*&* @f $dMonoidal_a2fPM @() @a (unit @f $dMonoidal_a2fPM) as))
+appLaw0 g as :: Monoidal f => (a -> b) -> f a -> f b
+    ap' (pure' g) as
+    ==> fmap g (fmap snd ((*&*) unit as))
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lem1`
-lemmaAL2 a
-    uncurry
-      @(p -> c)
-      @b
-      @c
-      (\ (v_B2 :: p -> c) -> . @p @c @b v_B2 (const @p @b a))
-    ==> \ (p :: (p -> c, b)) -> fst @(p -> c) @b p a
+lemmaAL2 a :: p -> (p -> c, b) -> c
+    uncurry (\ v_B2 -> (.) v_B2 (const a))
+    ==> \ p -> fst p a
     error: No difference.
              cntr_expr: uncurry @(p_a2fRV -> c_a2fRW) @b_a2fRX @c_a2fRW
                   expr: uncurry @(p_a2fRV -> c_a2fRW) @b_a2fRX @c_a2fRW
@@ -371,48 +137,23 @@ lemmaAL2 a
            No difference.
              cntr_expr: a_a2dLt
                   expr: a_a2dLt
-appLaw2 $dMonoidal_a2fVJ gs a
-    ap' @f @a @b $dMonoidal_a2fVJ gs (pure' @f @a $dMonoidal_a2fVJ a)
-    ==> fmap
-          @f
-          ($p1Monoidal @f $dMonoidal_a2fVJ)
-          @(a -> b)
-          @b
-          (\ (v_B2 :: a -> b) -> $ @a @b v_B2 a)
-          gs
+appLaw2 gs a :: Monoidal f => f (a -> b) -> a -> f b
+    ap' gs (pure' a)
+    ==> fmap (\ v_B2 -> ($) v_B2 a) gs
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lem2`
-lemmaAL3 g a
-    . @a @b @x g (const @a @x a)
-    ==> \ (x :: x) -> const @b @x (g a) x
+lemmaAL3 g a :: (a -> b) -> a -> x -> b
+    (.) g (const a)
+    ==> \ x -> const (g a) x
     error: Applied function_id does not match comment:
             Expected: ProofBase.const
             Got     : g_a2dLN
-appLaw3 $dMonoidal_a2epP g a
-    ap'
-      @f
-      @a
-      @b
-      $dMonoidal_a2epP
-      (pure' @f @(a -> b) $dMonoidal_a2epP g)
-      (pure' @f @a $dMonoidal_a2epP a)
-    ==> fmap
-          @f
-          ($p1Monoidal @f $dMonoidal_a2epP)
-          @()
-          @b
-          (const @b @() (g a))
-          (unit @f $dMonoidal_a2epP)
+appLaw3 g a :: Monoidal f => (a -> b) -> a -> f b
+    ap' (pure' g) (pure' a)
+    ==> fmap (const (g a)) unit
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a0`
-lLemma
-    uncurry
-      @(b -> c, a -> b)
-      @a
-      @c
-      (uncurry @(b -> c) @(a -> b) @(a -> c) (. @b @c @a))
-    ==> \ (ds_d2gaE :: ((b -> c, a -> b), a)) ->
-          case ds_d2gaE of { (ds_d2gaG, a) ->
-          case ds_d2gaG of { (g, h) -> . @b @c @a g h a }
-          }
+lLemma :: ((b -> c, a -> b), a) -> c
+    uncurry (uncurry (.))
+    ==> \ ds_d2gaE -> case ds_d2gaE of { (,) ds_d2gaG a -> case ds_d2gaG of { (,) g h -> (.) g h a } }
     error: Error in analyzeEtaConv:
            uncurry
              @(b_a2fab -> c_a2fac, a_a2fad -> b_a2fab)
@@ -423,22 +164,9 @@ lLemma
                 @(a_a2fad -> b_a2fab)
                 @(a_a2fad -> c_a2fac)
                 (. @b_a2fab @c_a2fac @a_a2fad))
-rLemma
-    . @(b -> c, (a -> b, a))
-      @c
-      @((b -> c, a -> b), a)
-      (uncurry
-         @(b -> c)
-         @(a -> b, a)
-         @c
-         (\ (v_B2 :: b -> c) -> . @b @c @(a -> b, a) v_B2 (apP @a @b)))
-      (l2r @(b -> c) @(a -> b) @a)
-    ==> \ (ds_d2gaZ :: ((b -> c, a -> b), a)) ->
-          case ds_d2gaZ of { (ds_d2gb1, a) ->
-          case ds_d2gb1 of { (g, h) ->
-          . @b @c @(a -> b, a) g (apP @a @b) (h, a)
-          }
-          }
+rLemma :: ((b -> c, a -> b), a) -> c
+    (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
+    ==> \ ds_d2gaZ -> case ds_d2gaZ of { (,) ds_d2gb1 a -> case ds_d2gb1 of { (,) g h -> (.) g apP ((,) h a) } }
     error: Error in analyzeEtaConv:
            . @(b_a2fbs -> c_a2fbt, (a_a2fbu -> b_a2fbs, a_a2fbu))
              @c_a2fbt
@@ -454,54 +182,12 @@ rLemma
                      v_B2
                      (apP @a_a2fbu @b_a2fbs)))
              (l2r @(b_a2fbs -> c_a2fbt) @(a_a2fbu -> b_a2fbs) @a_a2fbu)
-lrLemma
-    uncurry
-      @(b -> c, a -> b)
-      @a
-      @c
-      (uncurry @(b -> c) @(a -> b) @(a -> c) (. @b @c @a))
-    ==> \ (ds_d2gb8 :: ((b -> c, a -> b), a)) ->
-          case ds_d2gb8 of { (ds_d2gba, a) ->
-          case ds_d2gba of { (g, h) -> g (h a) }
-          }
+lrLemma :: ((b -> c, a -> b), a) -> c
+    uncurry (uncurry (.))
+    ==> \ ds_d2gb8 -> case ds_d2gb8 of { (,) ds_d2gba a -> case ds_d2gba of { (,) g h -> g (h a) } }
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lLemma`
-appLaw4' $dMonoidal_a2fJA gs hs as
-    ap'
-      @f
-      @a
-      @c
-      $dMonoidal_a2fJA
-      (ap'
-         @f
-         @(a -> b)
-         @(a -> c)
-         $dMonoidal_a2fJA
-         (ap'
-            @f
-            @(b -> c)
-            @((a -> b) -> a -> c)
-            $dMonoidal_a2fJA
-            (pure'
-               @f @((b -> c) -> (a -> b) -> a -> c) $dMonoidal_a2fJA (. @b @c @a))
-            gs)
-         hs)
-      as
-    ==> fmap
-          @f
-          ($p1Monoidal @f $dMonoidal_a2fJA)
-          @(b -> c, (a -> b, a))
-          @c
-          (uncurry
-             @(b -> c)
-             @(a -> b, a)
-             @c
-             (\ (v_B2 :: b -> c) -> . @b @c @(a -> b, a) v_B2 (apP @a @b)))
-          (*&*
-             @f
-             $dMonoidal_a2fJA
-             @(b -> c)
-             @(a -> b, a)
-             gs
-             (*&* @f $dMonoidal_a2fJA @(a -> b) @a hs as))
+appLaw4' gs hs as :: Monoidal f => f (b -> c) -> f (a -> b) -> f a -> f c
+    ap' (ap' (ap' (pure' (.)) gs) hs) as
+    ==> fmap (uncurry (\ v_B2 -> (.) v_B2 apP)) ((*&*) gs ((*&*) hs as))
     error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a0`
 proved: 7, failed: 24

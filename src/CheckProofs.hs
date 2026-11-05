@@ -28,6 +28,7 @@ import GHC.Driver.Main (hscCompileCoreExpr)
 import GHC.Runtime.Interpreter (wormhole)
 import GHC.Settings.Config (cProjectVersion)
 import GHC.Core
+import GHC.Core.Predicate ( isDictId )
 import GHC.Plugins hiding (L, getModule)
 import Control.Monad.IO.Class (MonadIO)
 
@@ -339,7 +340,7 @@ collectConvrs (f_id, f_body) = case map getConvrs pairs_skip_lhe_qed of
 
 ---- UTILS
 -- | Arguments of a definition: the leading value-lambda binders of
--- its body (type-lambda binders are skipped).
+-- its body; type-lambda and dictionary binders are skipped.
 declArgs :: [FuncDef] -> Id -> [Id]
 declArgs funcdefs decl_id =
   case find ((== decl_id) . fst) funcdefs of
@@ -347,8 +348,8 @@ declArgs funcdefs decl_id =
     Nothing        -> []
   where
     leadingLams (Lam b e)
-      | isTyVar b = leadingLams e
-      | otherwise = b : leadingLams e
+      | isTyVar b || isDictId b = leadingLams e
+      | otherwise               = b : leadingLams e
     leadingLams _ = []
 
 -- | Is the annotation exactly the marker value from the \"Tactic\"
@@ -412,11 +413,14 @@ analyzeModuleSt checkerST =
     toEntry (res, st) = DeclReport
       { dr_name  = decl_id,
         dr_args  = declArgs (st_funcdefs (st_kernel st)) decl_id,
-        dr_first = cn_lhs (head cnvrs),
-        dr_final = cn_rhs (last cnvrs),
+        dr_forms = either (const attempt) (map thmForm . snd) res,
         dr_error = either Just (const Nothing) res
       }
       where
+        thmForm thm = (thmLeft thm, thmRight thm)
+        -- a failed chain has no theorems: show the endpoints it
+        -- attempted, from the first conversion to the last
+        attempt = [(cn_lhs (head cnvrs), cn_rhs (last cnvrs))]
         decl_id = case st_declconvr_id st of
           Just d  -> d
           Nothing -> error "Have report entry but no st_declconvr_id"

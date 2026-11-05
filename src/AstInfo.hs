@@ -96,14 +96,13 @@ data DeclReport = DeclReport
   { -- | The declaration identifier.
     dr_name  :: Id,
 
-    -- | The arguments of the definition: the leading lambda binders.
+    -- | The arguments of the definition: the leading value-lambda
+    -- binders, dictionary binders omitted.
     dr_args  :: [Id],
 
-    -- | First form of the proof chain.
-    dr_first :: CoreExpr,
-
-    -- | Final form of the proof chain.
-    dr_final :: CoreExpr,
+    -- | @(first, final)@ form of every proof chain; a declaration
+    -- defined by pattern matching may have one chain per clause.
+    dr_forms :: [(CoreExpr, CoreExpr)],
 
     -- | Failure reason, when the proof failed.
     dr_error :: Maybe String
