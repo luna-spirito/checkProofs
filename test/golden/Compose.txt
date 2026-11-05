@@ -1,4 +1,4 @@
-ANALUZING FILE: examples/Compose.hs
+ANALYZING FILE: examples/Compose.hs
 
 composeAssoc f g h :: (c -> d) -> (b -> c) -> (a -> b) -> a -> d
     (.) f ((.) g h)

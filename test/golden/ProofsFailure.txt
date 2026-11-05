@@ -1,15 +1,60 @@
-ANALUZING FILE: examples/ProofsFailure.hs
+ANALYZING FILE: examples/ProofsFailure.hs
 
 monad2LawArrow_wrongDef f :: (a -> a) -> a -> a
     (>>=) f return
     ==> f
-    error: Error. Not equal.
+    error: conversion 2/4 of 'monad2LawArrow_wrongDef' (tactic inst) failed:
+           Error. Not equal.
 
-           Expected: \ (r_a1oqZ :: a_a1oxZ) ->
-             myConst @a_a1oxZ @a_a1oxZ (f_a1oqX r_a1oqZ) r_a1oqZ
+           Expected: \ r -> myConst (f r) r
 
-               Got: \ (r_a1oqY :: a_a1oxZ) ->
-             const @a_a1oxZ @a_a1oxZ (f_a1oqX r_a1oqY) r_a1oqY
+               Got: \ r -> const (f r) r
+
+           └─ decl monad2LawArrow_wrongDef (4 conversions)
+              ├─ !! conversion 2/4 of 'monad2LawArrow_wrongDef' (tactic inst) failed:
+              ├─ conv 2/4: inst
+              │  ├─ !! conversion 2/4 of 'monad2LawArrow_wrongDef' (tactic inst) failed:
+              │  └─ inst 'return
+              │     ├─ !! Error. Not equal.
+              │     ├─ EXPR: \ r -> const (f r) r
+              │     │  ==?==
+              │     │  CNTR: \ r -> myConst (f r) r
+              │     │  Compare result: False
+              │     ├─ InstAt return
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance method for inst: const
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance for instance_method: $fMonadFUN
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute selector for instance_method: return
+              │     │  └─ Try simplifyOptFunc n=0
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  \ r -> myConst (f r) r
+              │     │  expr:
+              │     │  return (f r) r
+              │     └─ Get diff:
+              │          cntr_expr: myConst
+              │               expr: return
+              └─ conv 1/4: inst
+                 └─ inst '>>=
+                    ├─ Compare result: True
+                    ├─ InstAt >>=
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance method for inst: $c>>=
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance for instance_method: $fMonadFUN
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute selector for instance_method: >>=
+                    │  └─ Try simplifyOptFunc n=0
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  \ r -> return (f r) r
+                    │  expr:
+                    │  (>>=) f return
+                    └─ Get diff:
+                         cntr_expr: \ r -> return (f r) r
+                              expr: (>>=) f return
 mjfr2 :: AltMonad m => m a -> m a
     (.) joi (fmap ret)
     ==> id
@@ -19,35 +64,32 @@ composeLeftNeutral f :: (a -> b) -> a -> b
 fish2_skipStep k :: AltMonad m => (a -> m b) -> a -> m b
     (>=>..) k ret
     ==> k
-    error: Error. Not equal.
+    error: conversion 1/3 of 'fish2_skipStep' (tactic def) failed:
+           Error. Not equal.
 
-           Expected: . @(m_a1owM b_a1owO)
-             @(m_a1owM b_a1owO)
-             @a_a1owN
-             (. @(m_a1owM (m_a1owM b_a1owO))
-                @(m_a1owM b_a1owO)
-                @(m_a1owM b_a1owO)
-                (joi @m_a1owM $dAltMonad_a1owP @b_a1owO)
-                (fmap
-                   @m_a1owM
-                   ($p1AltMonad @m_a1owM $dAltMonad_a1owP)
-                   @b_a1owO
-                   @(m_a1owM b_a1owO)
-                   (ret @m_a1owM $dAltMonad_a1owP @b_a1owO)))
-             k_a1or4
+           Expected: (.) ((.) joi (fmap ret)) k
 
-               Got: . @(m_a1owM (m_a1owM b_a1owO))
-             @(m_a1owM b_a1owO)
-             @a_a1owN
-             (joi @m_a1owM $dAltMonad_a1owP @b_a1owO)
-             (. @(m_a1owM b_a1owO)
-                @(m_a1owM (m_a1owM b_a1owO))
-                @a_a1owN
-                (fmap
-                   @m_a1owM
-                   ($p1AltMonad @m_a1owM $dAltMonad_a1owP)
-                   @b_a1owO
-                   @(m_a1owM b_a1owO)
-                   (ret @m_a1owM $dAltMonad_a1owP @b_a1owO))
-                k_a1or4)
+               Got: (.) joi ((.) (fmap ret) k)
+
+           └─ decl fish2_skipStep (3 conversions)
+              ├─ !! conversion 1/3 of 'fish2_skipStep' (tactic def) failed:
+              └─ conv 1/3: def
+                 ├─ !! conversion 1/3 of 'fish2_skipStep' (tactic def) failed:
+                 └─ def '>=>..
+                    ├─ !! Error. Not equal.
+                    ├─ EXPR: (.) joi ((.) (fmap ret) k)
+                    │  ==?==
+                    │  CNTR: (.) ((.) joi (fmap ret)) k
+                    │  Compare result: False
+                    ├─ DefAt >=>..
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: >=>..
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  (.) ((.) joi (fmap ret)) k
+                    │  expr:
+                    │  (>=>..) k ret
+                    └─ Get diff:
+                         cntr_expr: (.)
+                              expr: (>=>..)
 proved: 2, failed: 2

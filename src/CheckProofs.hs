@@ -53,12 +53,13 @@ import Unsafe.Coerce (unsafeCoerce)
 
 import Kernel
     ( Theorem, thmLeft, thmRight
-    , alphaEq, postThm
+    , alphaEq, postThm, prettyExpr
     , KernelST(..), KernelM
     , getStrById, inlineLets, FuncDef
     )
-import qualified Kernel (transThm, madePostulate, logMsg)
+import qualified Kernel (transThm, madePostulate)
 import AstInfo
+import Log ( LogNode(..), renderLog )
 import PrettyString (prettyString, prettyStringReport)
 import Tactic (Tactic)
 import SortDecls ( sorteDeclConvrs )
@@ -66,15 +67,6 @@ import SortDecls ( sorteDeclConvrs )
 
 proofbasePath :: FilePath
 proofbasePath = "src" </> "ProofBase.hs"
-
--- | The checker log; tactics and kernel emit lines via 'logMsg' into
--- the state and 'analyzeModuleSt' flushes them here.
-logPath :: FilePath
-logPath = "logs" </> "app.txt"
-
--- | Write directly to the log file, outside the checker monad.
-logMsg' :: MonadIO m => String -> m ()
-logMsg' message = liftIO $ appendFile logPath (message ++ "\n")
 
 checkProofs :: String -> IO ()
 checkProofs filePath = putStr =<< checkProofsReport filePath
@@ -114,20 +106,17 @@ checkProofsResult filePath = do
           }
     _ <- setSessionDynFlags dflags
 
-    let analyzing_file_str = "ANALUZING FILE: " ++ filePath ++ "\n"
-    liftIO $ writeFile logPath analyzing_file_str
+    let analyzing_file_str = "ANALYZING FILE: " ++ filePath ++ "\n"
     (mg_main, mg_base) <- getModulesGuts filePath
     -- The session record captured now (after the load) carries the
     -- home package table of the linked modules; the tactic loader
     -- compiles expressions against it.
     session <- getSession
 
-    -- create State
     let astState = getState session (mg_binds mg_main) (mg_binds mg_base)
     astState' <- liftIO $ resolveTactics astState
     (report, theorems) <- liftIO $ analyzeModuleSt astState'
 
-    logMsg' "\n===== The End: App/Main ====="
     return (analyzing_file_str ++ "\n" ++ report, theorems)
 
 
@@ -218,10 +207,6 @@ data CheckerST = CheckerST {
   -- | Identifier of the declaration currently being processed.
   st_declconvr_id :: Maybe Id,
 
-  -- | Log lines, most recent first; kernel lines are spliced in by
-  -- 'zoomKernel' so the order stays chronological.
-  st_log          :: [String],
-
   -- | Tactics of the proof module, keyed by the pretty print of their
   -- annotation expression. Left is a load error, reported when the
   -- tactic is applied. Filled by 'resolveTactics'.
@@ -232,19 +217,37 @@ data CheckerST = CheckerST {
 type CheckerM = ExceptT String (StateT CheckerST IO)
 
 -- | Run a kernel computation on the embedded kernel state, splicing
--- its log lines into the checker log in order.
+-- the log entries it emitted into the tree in order. Open scope
+-- frames ('withScopeC') survive: only the top forest is reset.
 zoomKernel :: KernelM a -> CheckerM a
 zoomKernel kma =
   do
     ks <- gets st_kernel
+    let saved_log = ks_log ks
     (res, ks') <- liftIO $ runStateT (runExceptT kma) ks { ks_log = [] }
-    modify (\st -> st { st_kernel = ks' { ks_log = [] }
-                      , st_log    = ks_log ks' ++ st_log st })
+    modify (\st -> st { st_kernel = ks' { ks_log = saved_log ++ ks_log ks' } })
     either throwError return res
 
--- Kernel API lifted into the checker monad.
-logMsg :: String -> CheckerM ()
-logMsg = zoomKernel . Kernel.logMsg
+-- | Checker-level scope of the log (which lives in the kernel state):
+-- brackets the action with a push/pop of one frame. Push and pop edit
+-- the kernel state directly — through 'zoomKernel' the splice would
+-- resurrect the pre-push forest in front of the emptied one. On an
+-- error the scope closes with a @!!@ marker before the error is
+-- rethrown, so the death site stays visible.
+withScopeC :: String -> CheckerM a -> CheckerM a
+withScopeC hdr act =
+  do
+    modify $ \st -> let ks = st_kernel st in st { st_kernel =
+      ks { ks_frames = (hdr, ks_log ks) : ks_frames ks, ks_log = [] } }
+    r <- act `catchError` \e -> popC [LogLine ("!! " ++ firstLine e)] >> throwError e
+    popC []
+    return r
+  where
+    popC extra = modify $ \st -> let ks = st_kernel st in case ks_frames ks of
+      (h, outer) : frames -> st { st_kernel =
+        ks { ks_frames = frames, ks_log = LogScope h (extra ++ ks_log ks) : outer } }
+      [] -> error "Internal error. Log scope underflow."
+    firstLine = unwords . take 1 . lines
 
 transThm :: Theorem -> Theorem -> CheckerM Theorem
 transThm tl tr = zoomKernel $ Kernel.transThm tl tr
@@ -260,12 +263,12 @@ getState hscEnv core_binds base_binds = CheckerST {
     st_base_defs = flattenBinds base_binds,
     st_postldefs = [],
     st_hscenv    = hscEnv,
-    ks_log       = []
+    ks_log       = [],
+    ks_frames    = []
   },
   st_declconvrs   = sortedDeclConvrs,
   st_cnvrs_count  = 0,
   st_declconvr_id = Nothing,
-  st_log          = [],
   st_tactics      = []
   -- TODO. maybe add st_counter = CheckerCounter{}
 }
@@ -366,6 +369,20 @@ isQedAnn, isPostulateAnn :: CoreExpr -> Bool
 isQedAnn      = isTacticMarker "qed"
 isPostulateAnn = isTacticMarker "postulate"
 
+-- | Compact human name of a tactic annotation: the constructor
+-- applications of the @Tactic@ module, e.g. @reversed (prop)@. The
+-- quoted names are shown by the tactic scopes inside the conversion.
+ppAnn :: CoreExpr -> String
+ppAnn e = case collectArgs e of
+  (Var f, args) -> occNameString (getOccName f) ++ concatMap sub args
+  _             -> "?"
+  where
+    sub (Type _) = ""
+    sub a | (Var g, _) <- collectArgs a, isTacticId g = " (" ++ ppAnn a ++ ")"
+    sub _         = ""
+    isTacticId g = maybe False ((== "Tactic") . moduleNameString . moduleName)
+                     (nameModule_maybe (idName g))
+
 
 mapPassStM :: (Monad m) => (a -> s -> m (b, s)) -> [a] -> s -> m [(b, s)]
 mapPassStM _ [] _ = return []
@@ -375,13 +392,7 @@ mapPassStM f (a:as) s = do
 
 
 incCnvrsCounter :: CheckerM ()
-incCnvrsCounter =
-  do
-    modify (\st -> st { st_cnvrs_count = st_cnvrs_count st + 1 })
-    cnvrs_count <- gets st_cnvrs_count
-    decl_id     <- gets st_declconvr_id
-    logMsg $ "\n----------------\n" ++
-      "Start analyzing: decl=`" ++ prettyString decl_id ++ "` conversion=" ++ show cnvrs_count ++ "\n"
+incCnvrsCounter = modify (\st -> st { st_cnvrs_count = st_cnvrs_count st + 1 })
 
 newDeclCnvrs :: Id -> CheckerM ()
 newDeclCnvrs decl_id = modify (\st -> st { st_cnvrs_count = 0, st_declconvr_id = Just decl_id })
@@ -395,14 +406,7 @@ analyzeModuleSt checkerST =
 
   do
     result <- mapPassStM runChecker (st_declconvrs checkerST) checkerST
-    -- flush the log accumulated in the state (oldest first), with the
-    -- full report as the closing line
-    let final_st = if null result then checkerST else snd (last result)
-        report   = toReport result
-    liftIO $ appendFile logPath $
-      unlines (reverse (st_log final_st)) ++
-      prettyStringReport report
-    return ( prettyStringReport report
+    return ( prettyStringReport (toReport result)
            , [ (rid, thm) | (Right (rid, thms), _) <- result, thm <- thms ] )
 
   where
@@ -414,9 +418,14 @@ analyzeModuleSt checkerST =
       { dr_name  = decl_id,
         dr_args  = declArgs (st_funcdefs (st_kernel st)) decl_id,
         dr_forms = either (const attempt) (map thmForm . snd) res,
-        dr_error = either Just (const Nothing) res
+        dr_error = either (Just . withLog) (const Nothing) res
       }
       where
+        -- the declaration's log subtree is reported only on failure:
+        -- the whole trail with dumps and the !! death markers
+        withLog e = case ks_log (st_kernel st) of
+          (node:_) -> e ++ "\n" ++ renderLog [node]
+          []       -> e
         thmForm thm = (thmLeft thm, thmRight thm)
         -- a failed chain has no theorems: show the endpoints it
         -- attempted, from the first conversion to the last
@@ -430,10 +439,10 @@ analyzeModuleSt checkerST =
 
     analyzeDeclCnvrs :: DeclConversions -> CheckerM (Id, [Theorem])
     analyzeDeclCnvrs (decl_id, cnvrs) =
+      withScopeC ("decl " ++ prettyString decl_id ++
+                  " (" ++ show (length cnvrs) ++ " conversions)") $
       do
         newDeclCnvrs decl_id
-        logMsg $ "\n-----------------------------\n" ++
-          "Start analyze declConversion: " ++ prettyString decl_id ++ "\n"
         transitions <- mapM analyzeConvrs cnvrs
         thms        <- chainThms transitions
         mapM_ (madePostulate decl_id) thms
@@ -463,23 +472,41 @@ analyzeConvrs :: Conversion -> CheckerM Theorem
 analyzeConvrs Conversion{..} =
   do
     incCnvrsCounter
-    if isPostulateAnn cn_ann
-      then return $ postThm cn_lhs cn_rhs
-      else do
-        tactic <- lookupTactic
-        mthm <- zoomKernel (tactic cn_lhs cn_rhs)
-        case mthm of
-          Nothing -> throwError $
-            "Tactic " ++ prettyString cn_ann ++ " gave no proof."
-          Just thm
-            | alphaEq (thmLeft thm) cn_lhs && alphaEq (thmRight thm) cn_rhs -> return thm
-            | otherwise -> throwError $
-                "Tactic " ++ prettyString cn_ann ++ " returned a theorem about other terms:" ++
-                "\n  proved: " ++ prettyString (thmLeft thm) ++
-                "\n     and: " ++ prettyString (thmRight thm) ++
-                "\n  but the conversion is: " ++ prettyString cn_lhs ++
-                "\n                    ==: " ++ prettyString cn_rhs ++ "\n"
+    n <- gets st_cnvrs_count
+    m <- totalConvs
+    withScopeC ("conv " ++ show n ++ "/" ++ show m ++ ": " ++ ppAnn cn_ann) $
+      catchCtx n m $
+        if isPostulateAnn cn_ann
+          then return $ postThm cn_lhs cn_rhs
+          else do
+            tactic <- lookupTactic
+            mthm <- zoomKernel (tactic cn_lhs cn_rhs)
+            case mthm of
+              Nothing -> throwError $
+                "Tactic " ++ prettyString cn_ann ++ " gave no proof."
+              Just thm
+                | alphaEq (thmLeft thm) cn_lhs && alphaEq (thmRight thm) cn_rhs -> return thm
+                | otherwise -> throwError $
+                    "Tactic " ++ prettyString cn_ann ++ " returned a theorem about other terms:" ++
+                    "\n  proved: " ++ prettyExpr (thmLeft thm) ++
+                    "\n     and: " ++ prettyExpr (thmRight thm) ++
+                    "\n  but the conversion is: " ++ prettyExpr cn_lhs ++
+                    "\n                    ==: " ++ prettyExpr cn_rhs ++ "\n"
   where
+    -- the stack-trace header: every failing conversion reports where
+    -- it sits (decl, position in the chain) and what was tried
+    catchCtx n m act = act `catchError` \e -> do
+      decl_id <- gets st_declconvr_id
+      throwError $
+        "conversion " ++ show n ++ "/" ++ show m ++ " of '" ++
+        maybe "?" prettyString decl_id ++ "' (tactic " ++ ppAnn cn_ann ++
+        ") failed:\n" ++ e
+    totalConvs = do
+      m_decl <- gets st_declconvr_id
+      decls  <- gets st_declconvrs
+      return $ case m_decl of
+        Nothing -> 0
+        Just d  -> maybe 0 (length . snd) (find ((== d) . fst) decls)
     lookupTactic = do
       tactics <- gets st_tactics
       case lookup (prettyString cn_ann) tactics of

@@ -1,4 +1,4 @@
-ANALUZING FILE: examples/ProofsMonoidal.hs
+ANALYZING FILE: examples/ProofsMonoidal.hs
 
 ml1 bs :: Monoidal f => f b -> f b
     fmap snd ((*&*) unit bs)
@@ -9,185 +9,754 @@ ml2 as :: Monoidal f => f a -> f a
 isoTriple :: ((a, b), c) -> ((a, b), c)
     (.) r2l l2r
     ==> id
-    error: Error in analyzeEtaConv:
-           \ (ds_d2gaw :: ((a_a2euq, b_a2eur), c_a2eus)) ->
-             case ds_d2gaw of { (ds_d2gay, c_a2dL7) ->
-             case ds_d2gay of { (a_a2dL5, b_a2dL6) ->
-             . @(a_a2euq, (b_a2eur, c_a2eus))
-               @((a_a2euq, b_a2eur), c_a2eus)
-               @((a_a2euq, b_a2eur), c_a2eus)
-               (r2l @a_a2euq @b_a2eur @c_a2eus)
-               (l2r @a_a2euq @b_a2eur @c_a2eus)
-               ((a_a2dL5, b_a2dL6), c_a2dL7)
-             }
-             }
+    error: conversion 1/7 of 'isoTriple' (tactic reversed (eta)) failed:
+           Error in analyzeEtaConv:
+           \ ds_d2ghN -> case ds_d2ghN of { (,) ds_d2ghP c -> case ds_d2ghP of { (,) a b -> (.) r2l l2r ((,) ((,) a b) c) } }
+           └─ decl isoTriple (7 conversions)
+              ├─ !! conversion 1/7 of 'isoTriple' (tactic reversed (eta)) failed:
+              └─ conv 1/7: reversed (eta)
+                 ├─ !! conversion 1/7 of 'isoTriple' (tactic reversed (eta)) failed:
+                 └─ eta
+                    ├─ !! Error in analyzeEtaConv:
+                    ├─ EtaAt
+                    │  └─ !! Error in analyzeEtaConv:
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  (.) r2l l2r
+                    │  expr:
+                    │  \ ds_d2ghN -> case ds_d2ghN of { (,) ds_d2ghP c -> case ds_d2ghP of { (,) a b -> (.) r2l l2r ((,) ((,) a b) c) } }
+                    └─ Get diff:
+                         cntr_expr: (.) r2l l2r
+                              expr: \ ds_d2ghN -> case ds_d2ghN of { (,) ds_d2ghP c -> case ds_d2ghP of { (,) a b -> (.) r2l l2r ((,) ((,) a b) c) } }
 isoTriple' :: (a, (b, c)) -> (a, (b, c))
     (.) l2r r2l
     ==> id
-    error: Error in analyzeEtaConv:
-           \ (ds_d2gaO :: (a_a2ewk, (b_a2ewl, c_a2ewm))) ->
-             case ds_d2gaO of { (a_a2dLo, ds_d2gaQ) ->
-             case ds_d2gaQ of { (b_a2dLp, c_a2dLq) ->
-             . @((a_a2ewk, b_a2ewl), c_a2ewm)
-               @(a_a2ewk, (b_a2ewl, c_a2ewm))
-               @(a_a2ewk, (b_a2ewl, c_a2ewm))
-               (l2r @a_a2ewk @b_a2ewl @c_a2ewm)
-               (r2l @a_a2ewk @b_a2ewl @c_a2ewm)
-               (a_a2dLo, (b_a2dLp, c_a2dLq))
-             }
-             }
+    error: conversion 1/7 of 'isoTriple'' (tactic reversed (eta)) failed:
+           Error in analyzeEtaConv:
+           \ ds_d2gi5 -> case ds_d2gi5 of { (,) a ds_d2gi7 -> case ds_d2gi7 of { (,) b c -> (.) l2r r2l ((,) a ((,) b c)) } }
+           └─ decl isoTriple' (7 conversions)
+              ├─ !! conversion 1/7 of 'isoTriple'' (tactic reversed (eta)) failed:
+              └─ conv 1/7: reversed (eta)
+                 ├─ !! conversion 1/7 of 'isoTriple'' (tactic reversed (eta)) failed:
+                 └─ eta
+                    ├─ !! Error in analyzeEtaConv:
+                    ├─ EtaAt
+                    │  └─ !! Error in analyzeEtaConv:
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  (.) l2r r2l
+                    │  expr:
+                    │  \ ds_d2gi5 -> case ds_d2gi5 of { (,) a ds_d2gi7 -> case ds_d2gi7 of { (,) b c -> (.) l2r r2l ((,) a ((,) b c)) } }
+                    └─ Get diff:
+                         cntr_expr: (.) l2r r2l
+                              expr: \ ds_d2gi5 -> case ds_d2gi5 of { (,) a ds_d2gi7 -> case ds_d2gi7 of { (,) b c -> (.) l2r r2l ((,) a ((,) b c)) } }
 ml3 as bs cs :: Monoidal f => f a -> f b -> f c -> f ((a, b), c)
     fmap r2l ((*&*) as ((*&*) bs cs))
     ==> cs
 ml3' as bs cs :: Monoidal f => f a -> f b -> f c -> f (a, (b, c))
     (*&*) as ((*&*) bs cs)
     ==> fmap l2r ((*&*) ((*&*) as bs) cs)
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
+    error: conversion 1/4 of 'ml3'' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
+           └─ decl ml3' (4 conversions)
+              ├─ !! conversion 1/4 of 'ml3'' (tactic prop) failed:
+              └─ conv 1/4: prop
+                 ├─ !! conversion 1/4 of 'ml3'' (tactic prop) failed:
+                 └─ prop 'f1
+                    ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  fmap id ((*&*) as ((*&*) bs cs))
+                    │  expr:
+                    │  (*&*) as ((*&*) bs cs)
+                    └─ Get diff:
+                         cntr_expr: fmap
+                              expr: (*&*)
 ml4 g h as bs :: Monoidal f => (a1 -> a2) -> (b1 -> b2) -> f a1 -> f b1 -> f (a2, b2)
-    fmap (\ ds_d2ga3 -> case ds_d2ga3 of { (,) x y -> (,) (g x) (h y) }) ((*&*) as bs)
+    fmap (\ ds_d2ghk -> case ds_d2ghk of { (,) x y -> (,) (g x) (h y) }) ((*&*) as bs)
     ==> fmap h bs
-mono1LawMaybe ds_d2gdA :: Maybe a -> Maybe a
+mono1LawMaybe ds_d2gkR :: Maybe a -> Maybe a
     fmap snd ((*&*) unit Nothing)
     ==> Just x
-    error: Applied function_id does not match comment:
+    error: conversion 1/6 of 'mono1LawMaybe' (tactic inst) failed:
+           Applied function_id does not match comment:
             Expected: ProofsMonoidal.*&*
             Got     : fmap
-mono2LawMaybe ds_d2ge1 :: Maybe a -> Maybe a
+           └─ decl mono1LawMaybe (6 conversions)
+              ├─ !! conversion 1/6 of 'mono1LawMaybe' (tactic inst) failed:
+              └─ conv 1/6: inst
+                 ├─ !! conversion 1/6 of 'mono1LawMaybe' (tactic inst) failed:
+                 └─ inst '*&*
+                    ├─ !! Applied function_id does not match comment:
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  fmap snd Nothing
+                    │  expr:
+                    │  fmap snd ((*&*) unit Nothing)
+                    └─ Get diff:
+                         cntr_expr: fmap
+                              expr: fmap
+mono2LawMaybe ds_d2gli :: Maybe a -> Maybe a
     fmap fst ((*&*) Nothing unit)
     ==> Just x
-    error: Applied function_id does not match comment:
+    error: conversion 1/6 of 'mono2LawMaybe' (tactic inst) failed:
+           Applied function_id does not match comment:
             Expected: ProofsMonoidal.*&*
             Got     : fmap
-mono3LawMaybe ds_d2gbc bs cs :: Maybe a -> Maybe b -> Maybe c -> Maybe ((a, b), c)
+           └─ decl mono2LawMaybe (6 conversions)
+              ├─ !! conversion 1/6 of 'mono2LawMaybe' (tactic inst) failed:
+              └─ conv 1/6: inst
+                 ├─ !! conversion 1/6 of 'mono2LawMaybe' (tactic inst) failed:
+                 └─ inst '*&*
+                    ├─ !! Applied function_id does not match comment:
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  fmap fst Nothing
+                    │  expr:
+                    │  fmap fst ((*&*) Nothing unit)
+                    └─ Get diff:
+                         cntr_expr: fmap
+                              expr: fmap
+mono3LawMaybe ds_d2git bs cs :: Maybe a -> Maybe b -> Maybe c -> Maybe ((a, b), c)
     fmap r2l ((*&*) Nothing ((*&*) bs cs))
     ==> Just c
-    error: Function definition not found for:
+    error: conversion 2/10 of 'mono3LawMaybe' (tactic inst) failed:
+           Function definition not found for:
            $fFunctorMaybe
+           └─ decl mono3LawMaybe (10 conversions)
+              ├─ !! conversion 2/10 of 'mono3LawMaybe' (tactic inst) failed:
+              ├─ conv 2/10: inst
+              │  ├─ !! conversion 2/10 of 'mono3LawMaybe' (tactic inst) failed:
+              │  └─ inst 'fmap
+              │     ├─ !! Function definition not found for:
+              │     ├─ InstAt fmap
+              │     │  ├─ !! Function definition not found for:
+              │     │  ├─ Substitute selector for instance_method: fmap
+              │     │  └─ Try simplifyOptFunc n=0
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  Nothing
+              │     │  expr:
+              │     │  fmap r2l Nothing
+              │     └─ Get diff:
+              │          cntr_expr: Nothing
+              │               expr: fmap r2l
+              └─ conv 1/10: inst
+                 └─ inst '*&*
+                    ├─ Compare result: True
+                    ├─ InstAt *&*
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance method for inst: $c*&*
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance for instance_method: $fMonoidalMaybe
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute selector for instance_method: *&*
+                    │  └─ Try simplifyOptFunc n=0
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  fmap r2l Nothing
+                    │  expr:
+                    │  (*&*) Nothing ((*&*) bs cs)
+                    └─ Get diff:
+                         cntr_expr: Nothing
+                              expr: (*&*) Nothing
 monLaw1 as :: Applicative f => f b -> f b
     fmap snd (pair' unit' as)
     ==> as
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a3`
+    error: conversion 3/11 of 'monLaw1' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.a3`
+           └─ decl monLaw1 (11 conversions)
+              ├─ !! conversion 3/11 of 'monLaw1' (tactic prop) failed:
+              ├─ conv 3/11: prop
+              │  ├─ !! conversion 3/11 of 'monLaw1' (tactic prop) failed:
+              │  └─ prop 'a3
+              │     ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.a3`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  fmap snd ((<*>) (pure (\ ds_d2gl7 -> (,) () ds_d2gl7)) as)
+              │     │  expr:
+              │     │  (<*>) (pure (\ ds_d2gl4 ds_d2gl5 -> (,) ds_d2gl4 ds_d2gl5)) (pure ())
+              │     └─ Get diff:
+              │          cntr_expr: pure
+              │               expr: (<*>)
+              ├─ conv 2/11: def
+              │  └─ def 'unit'
+              │     ├─ Compare result: True
+              │     ├─ DefAt unit'
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  └─ Substitute def for function: unit'
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  fmap snd ((<*>) ((<*>) (pure (\ ds_d2gl4 ds_d2gl5 -> (,) ds_d2gl4 ds_d2gl5)) (pure ())) as)
+              │     │  expr:
+              │     │  unit'
+              │     └─ Get diff:
+              │          cntr_expr: pure
+              │               expr: unit'
+              └─ conv 1/11: def
+                 └─ def 'pair'
+                    ├─ Compare result: True
+                    ├─ DefAt pair'
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: pair'
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  fmap snd ((<*>) ((<*>) (pure (\ ds_d2gl2 ds_d2gl3 -> (,) ds_d2gl2 ds_d2gl3)) unit') as)
+                    │  expr:
+                    │  pair' unit' as
+                    └─ Get diff:
+                         cntr_expr: (<*>)
+                              expr: pair'
 monLaw2 as :: Applicative f => f b -> f b
     fmap fst (pair' as unit')
     ==> as
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a3`
+    error: conversion 3/11 of 'monLaw2' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.a3`
+           └─ decl monLaw2 (11 conversions)
+              ├─ !! conversion 3/11 of 'monLaw2' (tactic prop) failed:
+              ├─ conv 3/11: prop
+              │  ├─ !! conversion 3/11 of 'monLaw2' (tactic prop) failed:
+              │  └─ prop 'a3
+              │     ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.a3`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  fmap fst ((<*>) (pure (\ v_B2 -> ($) v_B2 ())) ((<*>) (pure (\ ds_d2glx ds_d2gly -> (,) ds_d2glx ds_d2gly)) as))
+              │     │  expr:
+              │     │  (<*>) ((<*>) (pure (\ ds_d2glv ds_d2glw -> (,) ds_d2glv ds_d2glw)) as) (pure ())
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: (<*>)
+              ├─ conv 2/11: def
+              │  └─ def 'unit'
+              │     ├─ Compare result: True
+              │     ├─ DefAt unit'
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  └─ Substitute def for function: unit'
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  fmap fst ((<*>) ((<*>) (pure (\ ds_d2glv ds_d2glw -> (,) ds_d2glv ds_d2glw)) as) (pure ()))
+              │     │  expr:
+              │     │  unit'
+              │     └─ Get diff:
+              │          cntr_expr: pure
+              │               expr: unit'
+              └─ conv 1/11: def
+                 └─ def 'pair'
+                    ├─ Compare result: True
+                    ├─ DefAt pair'
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: pair'
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  fmap fst ((<*>) ((<*>) (pure (\ ds_d2glt ds_d2glu -> (,) ds_d2glt ds_d2glu)) as) unit')
+                    │  expr:
+                    │  pair' as unit'
+                    └─ Get diff:
+                         cntr_expr: (<*>)
+                              expr: pair'
 lemmaML2 :: c -> c
-    (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2ges ds_d2get -> (,) ds_d2ges ds_d2get))
+    (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2glJ ds_d2glK -> (,) ds_d2glJ ds_d2glK))
     ==> id
-    error: Applied function_id does not match comment:
+    error: conversion 6/7 of 'lemmaML2' (tactic def) failed:
+           Applied function_id does not match comment:
             Expected: ProofBase.id
-            Got     : x_a2dMf
+            Got     : x
+           └─ decl lemmaML2 (7 conversions)
+              ├─ !! conversion 6/7 of 'lemmaML2' (tactic def) failed:
+              ├─ conv 6/7: def
+              │  ├─ !! conversion 6/7 of 'lemmaML2' (tactic def) failed:
+              │  └─ def 'id
+              │     ├─ !! Applied function_id does not match comment:
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  \ x -> id x
+              │     │  expr:
+              │     │  x
+              │     └─ Get diff:
+              │          cntr_expr: id x
+              │               expr: x
+              ├─ conv 5/7: def
+              │  └─ def 'fst
+              │     ├─ Compare result: True
+              │     ├─ DefAt fst
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  └─ Substitute def for function: fst
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  \ x -> x
+              │     │  expr:
+              │     │  fst ((,) x ())
+              │     └─ Get diff:
+              │          cntr_expr: x
+              │               expr: fst ((,) x ())
+              ├─ conv 4/7: def
+              │  └─ def '$
+              │     ├─ Compare result: True
+              │     ├─ DefAt $
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  └─ Substitute def for function: $
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  \ x -> fst ((,) x ())
+              │     │  expr:
+              │     │  ($) (\ ds_d2glQ -> (,) x ds_d2glQ) ()
+              │     └─ Get diff:
+              │          cntr_expr: (,)
+              │               expr: ($)
+              ├─ conv 3/7: beta
+              │  ├─ Compare result: True
+              │  ├─ Try simplifyOptFunc n=0
+              │  └─ Try simplifyOptFunc n=0
+              ├─ conv 2/7: def
+              │  └─ def '.
+              │     ├─ Compare result: True
+              │     ├─ DefAt .
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  └─ Substitute def for function: .
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  \ x -> fst (($) (\ ds_d2glO -> (,) x ds_d2glO) ())
+              │     │  expr:
+              │     │  (.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2glL ds_d2glM -> (,) ds_d2glL ds_d2glM) x
+              │     └─ Get diff:
+              │          cntr_expr: ($)
+              │               expr: (.)
+              └─ conv 1/7: def
+                 └─ def '.
+                    ├─ Compare result: True
+                    ├─ DefAt .
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: .
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  \ x -> fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2glL ds_d2glM -> (,) ds_d2glL ds_d2glM) x)
+                    │  expr:
+                    │  (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2glJ ds_d2glK -> (,) ds_d2glJ ds_d2glK))
+                    └─ Get diff:
+                         cntr_expr: \ x -> fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2glL ds_d2glM -> (,) ds_d2glL ds_d2glM) x)
+                              expr: (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2glJ ds_d2glK -> (,) ds_d2glJ ds_d2glK))
 lemmaML3' :: a1 -> a2 -> a3 -> (a1, (a2, a3))
-    (.) (\ v_B2 -> ($) v_B2 (\ ds_d2g9m ds_d2g9n -> (,) ds_d2g9m ds_d2g9n)) ((.) (.) ((.) (.) (\ ds_d2g9o ds_d2g9p -> (,) ds_d2g9o ds_d2g9p)))
+    (.) (\ v_B2 -> ($) v_B2 (\ ds_d2ggD ds_d2ggE -> (,) ds_d2ggD ds_d2ggE)) ((.) (.) ((.) (.) (\ ds_d2ggF ds_d2ggG -> (,) ds_d2ggF ds_d2ggG)))
     ==> \ x -> genR x
 lemmaML3'' :: a1 -> a2 -> a3 -> ((a1, a2), a3)
-    (.) ((.) (\ ds_d2g9c ds_d2g9d -> (,) ds_d2g9c ds_d2g9d)) (\ ds_d2g9e ds_d2g9f -> (,) ds_d2g9e ds_d2g9f)
-    ==> \ x y ds_d2g9l -> (,) ((,) x y) ds_d2g9l
+    (.) ((.) (\ ds_d2ggt ds_d2ggu -> (,) ds_d2ggt ds_d2ggu)) (\ ds_d2ggv ds_d2ggw -> (,) ds_d2ggv ds_d2ggw)
+    ==> \ x y ds_d2ggC -> (,) ((,) x y) ds_d2ggC
 lemmaML3''' :: a -> b -> c -> ((a, b), c)
     (.) ((.) ((.) r2l)) genR
     ==> \ x y z -> r2l ((,) x ((,) y z))
 monLaw3 as bs cs :: Applicative f => f a -> f b -> f c -> f ((a, b), c)
     fmap r2l (pair' as (pair' bs cs))
     ==> cs
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a4`
+    error: conversion 3/31 of 'monLaw3' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.a4`
+           └─ decl monLaw3 (31 conversions)
+              ├─ !! conversion 3/31 of 'monLaw3' (tactic prop) failed:
+              ├─ conv 3/31: prop
+              │  ├─ !! conversion 3/31 of 'monLaw3' (tactic prop) failed:
+              │  └─ prop 'a4
+              │     ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.a4`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  fmap r2l ((<*>) ((<*>) ((<*>) (pure (.)) ((<*>) (pure (\ ds_d2giV ds_d2giW -> (,) ds_d2giV ds_d2giW)) as)) ((<*>) (pure (\ ds_d2giX ds_d2giY -> (,) ds_d2giX ds_d2giY)) bs)) cs)
+              │     │  expr:
+              │     │  (<*>) ((<*>) (pure (\ ds_d2giR ds_d2giS -> (,) ds_d2giR ds_d2giS)) as) ((<*>) ((<*>) (pure (\ ds_d2giT ds_d2giU -> (,) ds_d2giT ds_d2giU)) bs) cs)
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: (<*>)
+              ├─ conv 2/31: def
+              │  └─ def 'pair'
+              │     ├─ Compare result: True
+              │     ├─ DefAt pair'
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  └─ Substitute def for function: pair'
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  fmap r2l ((<*>) ((<*>) (pure (\ ds_d2giR ds_d2giS -> (,) ds_d2giR ds_d2giS)) as) ((<*>) ((<*>) (pure (\ ds_d2giT ds_d2giU -> (,) ds_d2giT ds_d2giU)) bs) cs))
+              │     │  expr:
+              │     │  pair' bs cs
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: pair'
+              └─ conv 1/31: def
+                 └─ def 'pair'
+                    ├─ Compare result: True
+                    ├─ DefAt pair'
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: pair'
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  fmap r2l ((<*>) ((<*>) (pure (\ ds_d2giP ds_d2giQ -> (,) ds_d2giP ds_d2giQ)) as) (pair' bs cs))
+                    │  expr:
+                    │  pair' as (pair' bs cs)
+                    └─ Get diff:
+                         cntr_expr: (<*>)
+                              expr: pair'
 lem0' g :: (a -> b -> c) -> (a, b) -> c
     (.) apP ((***) g id)
     ==> uncurry g
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lem0`
+    error: conversion 2/5 of 'lem0'' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.lem0`
+           └─ decl lem0' (5 conversions)
+              ├─ !! conversion 2/5 of 'lem0'' (tactic prop) failed:
+              ├─ conv 2/5: prop
+              │  ├─ !! conversion 2/5 of 'lem0'' (tactic prop) failed:
+              │  └─ prop 'lem0
+              │     ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.lem0`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  \ p -> g (fst p) (id (snd p))
+              │     │  expr:
+              │     │  apP ((***) g id p)
+              │     └─ Get diff:
+              │          cntr_expr: g
+              │               expr: apP
+              └─ conv 1/5: def
+                 └─ def '.
+                    ├─ Compare result: True
+                    ├─ DefAt .
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: .
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  \ p -> apP ((***) g id p)
+                    │  expr:
+                    │  (.) apP ((***) g id)
+                    └─ Get diff:
+                         cntr_expr: \ p -> apP ((***) g id p)
+                              expr: (.) apP ((***) g id)
 lem0'' g :: (a -> b) -> (b -> c, a) -> c
     (.) apP ((***) id g)
     ==> uncurry (\ v_B2 -> (.) v_B2 g)
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lem0`
+    error: conversion 2/6 of 'lem0''' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.lem0`
+           └─ decl lem0'' (6 conversions)
+              ├─ !! conversion 2/6 of 'lem0''' (tactic prop) failed:
+              ├─ conv 2/6: prop
+              │  ├─ !! conversion 2/6 of 'lem0''' (tactic prop) failed:
+              │  └─ prop 'lem0
+              │     ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.lem0`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  \ p -> id (fst p) (g (snd p))
+              │     │  expr:
+              │     │  apP ((***) id g p)
+              │     └─ Get diff:
+              │          cntr_expr: id
+              │               expr: apP
+              └─ conv 1/6: def
+                 └─ def '.
+                    ├─ Compare result: True
+                    ├─ DefAt .
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: .
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  \ p -> apP ((***) id g p)
+                    │  expr:
+                    │  (.) apP ((***) id g)
+                    └─ Get diff:
+                         cntr_expr: \ p -> apP ((***) id g p)
+                              expr: (.) apP ((***) id g)
 lem1 g as bs :: Monoidal f => (a -> b -> c) -> f a -> f b -> f c
     fmap apP ((*&*) (fmap g as) bs)
     ==> fmap ((.) apP ((***) g id)) ((*&*) as bs)
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
+    error: conversion 1/3 of 'lem1' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
+           └─ decl lem1 (3 conversions)
+              ├─ !! conversion 1/3 of 'lem1' (tactic prop) failed:
+              └─ conv 1/3: prop
+                 ├─ !! conversion 1/3 of 'lem1' (tactic prop) failed:
+                 └─ prop 'f1
+                    ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  fmap apP ((*&*) (fmap g as) (fmap id bs))
+                    │  expr:
+                    │  bs
+                    └─ Get diff:
+                         cntr_expr: fmap id bs
+                              expr: bs
 lem2 g hs as :: Monoidal f => (a -> b) -> f (b -> c) -> f a -> f c
     fmap apP ((*&*) hs (fmap g as))
     ==> fmap ((.) apP ((***) id g)) ((*&*) hs as)
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
+    error: conversion 1/3 of 'lem2' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
+           └─ decl lem2 (3 conversions)
+              ├─ !! conversion 1/3 of 'lem2' (tactic prop) failed:
+              └─ conv 1/3: prop
+                 ├─ !! conversion 1/3 of 'lem2' (tactic prop) failed:
+                 └─ prop 'f1
+                    ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.f1`
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  fmap apP ((*&*) (fmap id hs) (fmap g as))
+                    │  expr:
+                    │  hs
+                    └─ Get diff:
+                         cntr_expr: fmap id hs
+                              expr: hs
 lemmaAL0 g :: (b -> c) -> (a, b) -> c
     uncurry (const g)
     ==> \ p -> g (snd p)
-    error: Error in analyzeEtaConv:
-           uncurry
-             @a_a2fQT
-             @b_a2fQR
-             @c_a2fQS
-             (const @(b_a2fQR -> c_a2fQS) @a_a2fQT g_a2dNF)
+    error: conversion 1/3 of 'lemmaAL0' (tactic eta) failed:
+           Error in analyzeEtaConv:
+           uncurry (const g)
+           └─ decl lemmaAL0 (3 conversions)
+              ├─ !! conversion 1/3 of 'lemmaAL0' (tactic eta) failed:
+              └─ conv 1/3: eta
+                 ├─ !! conversion 1/3 of 'lemmaAL0' (tactic eta) failed:
+                 └─ eta
+                    ├─ !! Error in analyzeEtaConv:
+                    ├─ EtaAt
+                    │  └─ !! Error in analyzeEtaConv:
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  \ p -> uncurry (const g) p
+                    │  expr:
+                    │  uncurry (const g)
+                    └─ Get diff:
+                         cntr_expr: \ p -> uncurry (const g) p
+                              expr: uncurry (const g)
 appLaw0 g as :: Monoidal f => (a -> b) -> f a -> f b
     ap' (pure' g) as
     ==> fmap g (fmap snd ((*&*) unit as))
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lem1`
+    error: conversion 2/4 of 'appLaw0' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.lem1`
+           └─ decl appLaw0 (4 conversions)
+              ├─ !! conversion 2/4 of 'appLaw0' (tactic prop) failed:
+              ├─ conv 2/4: prop
+              │  ├─ !! conversion 2/4 of 'appLaw0' (tactic prop) failed:
+              │  └─ prop 'lem1
+              │     ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.lem1`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  fmap (uncurry (const g)) ((*&*) unit as)
+              │     │  expr:
+              │     │  ap' (fmap (const g) unit) as
+              │     └─ Get diff:
+              │          cntr_expr: fmap
+              │               expr: ap'
+              └─ conv 1/4: def
+                 └─ def 'pure'
+                    ├─ Compare result: True
+                    ├─ DefAt pure'
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: pure'
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  ap' (fmap (const g) unit) as
+                    │  expr:
+                    │  pure' g
+                    └─ Get diff:
+                         cntr_expr: fmap
+                              expr: pure'
 lemmaAL2 a :: p -> (p -> c, b) -> c
     uncurry (\ v_B2 -> (.) v_B2 (const a))
     ==> \ p -> fst p a
-    error: No difference.
-             cntr_expr: uncurry @(p_a2fUe -> c_a2fUf) @b_a2fUg @c_a2fUf
-                  expr: uncurry @(p_a2fUe -> c_a2fUf) @b_a2fUg @c_a2fUf
+    error: conversion 1/7 of 'lemmaAL2' (tactic eta) failed:
            No difference.
-             cntr_expr: . @p_a2fUe @c_a2fUf @b_a2fUg
-                  expr: . @p_a2fUe @c_a2fUf @b_a2fUg
+             cntr_expr: uncurry
+                  expr: uncurry
            No difference.
-             cntr_expr: f_a2dNO
+             cntr_expr: (.)
+                  expr: (.)
+           No difference.
+             cntr_expr: f
                   expr: v_B2
            No difference.
-             cntr_expr: const @p_a2fUe @b_a2fUg
-                  expr: const @p_a2fUe @b_a2fUg
+             cntr_expr: const
+                  expr: const
            No difference.
-             cntr_expr: a_a2dNM
-                  expr: a_a2dNM
+             cntr_expr: a
+                  expr: a
+
+           └─ decl lemmaAL2 (7 conversions)
+              ├─ !! conversion 1/7 of 'lemmaAL2' (tactic eta) failed:
+              └─ conv 1/7: eta
+                 ├─ !! conversion 1/7 of 'lemmaAL2' (tactic eta) failed:
+                 └─ eta
+                    └─ !! No difference.
 appLaw2 gs a :: Monoidal f => f (a -> b) -> a -> f b
     ap' gs (pure' a)
     ==> fmap (\ v_B2 -> ($) v_B2 a) gs
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lem2`
+    error: conversion 2/5 of 'appLaw2' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.lem2`
+           └─ decl appLaw2 (5 conversions)
+              ├─ !! conversion 2/5 of 'appLaw2' (tactic prop) failed:
+              ├─ conv 2/5: prop
+              │  ├─ !! conversion 2/5 of 'appLaw2' (tactic prop) failed:
+              │  └─ prop 'lem2
+              │     ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.lem2`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  fmap (uncurry (\ v_B2 -> (.) v_B2 (const a))) ((*&*) gs unit)
+              │     │  expr:
+              │     │  ap' gs (fmap (const a) unit)
+              │     └─ Get diff:
+              │          cntr_expr: fmap
+              │               expr: ap'
+              └─ conv 1/5: def
+                 └─ def 'pure'
+                    ├─ Compare result: True
+                    ├─ DefAt pure'
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: pure'
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  ap' gs (fmap (const a) unit)
+                    │  expr:
+                    │  pure' a
+                    └─ Get diff:
+                         cntr_expr: fmap
+                              expr: pure'
 lemmaAL3 g a :: (a -> b) -> a -> x -> b
     (.) g (const a)
     ==> \ x -> const (g a) x
-    error: Applied function_id does not match comment:
+    error: conversion 3/3 of 'lemmaAL3' (tactic def) failed:
+           Applied function_id does not match comment:
             Expected: ProofBase.const
-            Got     : g_a2dO6
+            Got     : g
+           └─ decl lemmaAL3 (3 conversions)
+              ├─ !! conversion 3/3 of 'lemmaAL3' (tactic def) failed:
+              ├─ conv 3/3: def
+              │  ├─ !! conversion 3/3 of 'lemmaAL3' (tactic def) failed:
+              │  └─ def 'const
+              │     ├─ !! Applied function_id does not match comment:
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  \ x -> const (g a) x
+              │     │  expr:
+              │     │  g
+              │     └─ Get diff:
+              │          cntr_expr: const (g a)
+              │               expr: g
+              ├─ conv 2/3: def
+              │  └─ def 'const
+              │     ├─ Compare result: True
+              │     ├─ DefAt const
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  └─ Substitute def for function: const
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  \ x -> g a
+              │     │  expr:
+              │     │  const a x
+              │     └─ Get diff:
+              │          cntr_expr: a
+              │               expr: const a x
+              └─ conv 1/3: def
+                 └─ def '.
+                    ├─ Compare result: True
+                    ├─ DefAt .
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: .
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  \ x -> g (const a x)
+                    │  expr:
+                    │  (.) g (const a)
+                    └─ Get diff:
+                         cntr_expr: \ x -> g (const a x)
+                              expr: (.) g (const a)
 appLaw3 g a :: Monoidal f => (a -> b) -> a -> f b
     ap' (pure' g) (pure' a)
     ==> fmap (const (g a)) unit
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a0`
+    error: conversion 1/4 of 'appLaw3' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.a0`
+           └─ decl appLaw3 (4 conversions)
+              ├─ !! conversion 1/4 of 'appLaw3' (tactic prop) failed:
+              └─ conv 1/4: prop
+                 ├─ !! conversion 1/4 of 'appLaw3' (tactic prop) failed:
+                 └─ prop 'a0
+                    ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.a0`
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  fmap g (pure' a)
+                    │  expr:
+                    │  ap' (pure' g) (pure' a)
+                    └─ Get diff:
+                         cntr_expr: fmap
+                              expr: ap'
 lLemma :: ((b -> c, a -> b), a) -> c
     uncurry (uncurry (.))
-    ==> \ ds_d2gcX -> case ds_d2gcX of { (,) ds_d2gcZ a -> case ds_d2gcZ of { (,) g h -> (.) g h a } }
-    error: Error in analyzeEtaConv:
-           uncurry
-             @(b_a2fcu -> c_a2fcv, a_a2fcw -> b_a2fcu)
-             @a_a2fcw
-             @c_a2fcv
-             (uncurry
-                @(b_a2fcu -> c_a2fcv)
-                @(a_a2fcw -> b_a2fcu)
-                @(a_a2fcw -> c_a2fcv)
-                (. @b_a2fcu @c_a2fcv @a_a2fcw))
+    ==> \ ds_d2gke -> case ds_d2gke of { (,) ds_d2gkg a -> case ds_d2gkg of { (,) g h -> (.) g h a } }
+    error: conversion 1/3 of 'lLemma' (tactic eta) failed:
+           Error in analyzeEtaConv:
+           uncurry (uncurry (.))
+           └─ decl lLemma (3 conversions)
+              ├─ !! conversion 1/3 of 'lLemma' (tactic eta) failed:
+              └─ conv 1/3: eta
+                 ├─ !! conversion 1/3 of 'lLemma' (tactic eta) failed:
+                 └─ eta
+                    ├─ !! Error in analyzeEtaConv:
+                    ├─ EtaAt
+                    │  └─ !! Error in analyzeEtaConv:
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  \ ds_d2gk8 -> case ds_d2gk8 of { (,) ds_d2gka a -> case ds_d2gka of { (,) g h -> uncurry (uncurry (.)) ((,) ((,) g h) a) } }
+                    │  expr:
+                    │  uncurry (uncurry (.))
+                    └─ Get diff:
+                         cntr_expr: \ ds_d2gk8 -> case ds_d2gk8 of { (,) ds_d2gka a -> case ds_d2gka of { (,) g h -> uncurry (uncurry (.)) ((,) ((,) g h) a) } }
+                              expr: uncurry (uncurry (.))
 rLemma :: ((b -> c, a -> b), a) -> c
     (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
-    ==> \ ds_d2gdi -> case ds_d2gdi of { (,) ds_d2gdk a -> case ds_d2gdk of { (,) g h -> (.) g apP ((,) h a) } }
-    error: Error in analyzeEtaConv:
-           . @(b_a2fdL -> c_a2fdM, (a_a2fdN -> b_a2fdL, a_a2fdN))
-             @c_a2fdM
-             @((b_a2fdL -> c_a2fdM, a_a2fdN -> b_a2fdL), a_a2fdN)
-             (uncurry
-                @(b_a2fdL -> c_a2fdM)
-                @(a_a2fdN -> b_a2fdL, a_a2fdN)
-                @c_a2fdM
-                (\ (v_B2 :: b_a2fdL -> c_a2fdM) ->
-                   . @b_a2fdL
-                     @c_a2fdM
-                     @(a_a2fdN -> b_a2fdL, a_a2fdN)
-                     v_B2
-                     (apP @a_a2fdN @b_a2fdL)))
-             (l2r @(b_a2fdL -> c_a2fdM) @(a_a2fdN -> b_a2fdL) @a_a2fdN)
+    ==> \ ds_d2gkz -> case ds_d2gkz of { (,) ds_d2gkB a -> case ds_d2gkB of { (,) g h -> (.) g apP ((,) h a) } }
+    error: conversion 1/5 of 'rLemma' (tactic eta) failed:
+           Error in analyzeEtaConv:
+           (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
+           └─ decl rLemma (5 conversions)
+              ├─ !! conversion 1/5 of 'rLemma' (tactic eta) failed:
+              └─ conv 1/5: eta
+                 ├─ !! conversion 1/5 of 'rLemma' (tactic eta) failed:
+                 └─ eta
+                    ├─ !! Error in analyzeEtaConv:
+                    ├─ EtaAt
+                    │  └─ !! Error in analyzeEtaConv:
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  \ ds_d2gkk -> case ds_d2gkk of { (,) ds_d2gkm a -> case ds_d2gkm of { (,) g h -> (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r ((,) ((,) g h) a) } }
+                    │  expr:
+                    │  (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
+                    └─ Get diff:
+                         cntr_expr: \ ds_d2gkk -> case ds_d2gkk of { (,) ds_d2gkm a -> case ds_d2gkm of { (,) g h -> (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r ((,) ((,) g h) a) } }
+                              expr: (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
 lrLemma :: ((b -> c, a -> b), a) -> c
     uncurry (uncurry (.))
-    ==> \ ds_d2gdr -> case ds_d2gdr of { (,) ds_d2gdt a -> case ds_d2gdt of { (,) g h -> g (h a) } }
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.lLemma`
+    ==> \ ds_d2gkI -> case ds_d2gkI of { (,) ds_d2gkK a -> case ds_d2gkK of { (,) g h -> g (h a) } }
+    error: conversion 1/1 of 'lrLemma' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.lLemma`
+           └─ decl lrLemma (1 conversions)
+              ├─ !! conversion 1/1 of 'lrLemma' (tactic prop) failed:
+              └─ conv 1/1: prop
+                 ├─ !! conversion 1/1 of 'lrLemma' (tactic prop) failed:
+                 └─ prop 'lLemma
+                    ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.lLemma`
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  \ ds_d2gkI -> case ds_d2gkI of { (,) ds_d2gkK a -> case ds_d2gkK of { (,) g h -> g (h a) } }
+                    │  expr:
+                    │  uncurry (uncurry (.))
+                    └─ Get diff:
+                         cntr_expr: \ ds_d2gkI -> case ds_d2gkI of { (,) ds_d2gkK a -> case ds_d2gkK of { (,) g h -> g (h a) } }
+                              expr: uncurry (uncurry (.))
 appLaw4' gs hs as :: Monoidal f => f (b -> c) -> f (a -> b) -> f a -> f c
     ap' (ap' (ap' (pure' (.)) gs) hs) as
     ==> fmap (uncurry (\ v_B2 -> (.) v_B2 apP)) ((*&*) gs ((*&*) hs as))
-    error: Unexpected postulate. Not found match with comment `ProofsMonoidal.a0`
+    error: conversion 1/6 of 'appLaw4'' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ProofsMonoidal.a0`
+           └─ decl appLaw4' (6 conversions)
+              ├─ !! conversion 1/6 of 'appLaw4'' (tactic prop) failed:
+              └─ conv 1/6: prop
+                 ├─ !! conversion 1/6 of 'appLaw4'' (tactic prop) failed:
+                 └─ prop 'a0
+                    ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.a0`
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  ap' (ap' (fmap (.) gs) hs) as
+                    │  expr:
+                    │  ap' (pure' (.)) gs
+                    └─ Get diff:
+                         cntr_expr: fmap
+                              expr: ap'
 proved: 7, failed: 24

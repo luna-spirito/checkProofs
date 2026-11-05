@@ -1,26 +1,314 @@
-ANALUZING FILE: examples/ExamplesNotImpl.hs
+ANALYZING FILE: examples/ExamplesNotImpl.hs
 
-app0LawCmps g ds_dOrB :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
-    (<*>) (pure g) ds_dOrB
-    ==> fmap g ds_dOrB
-    error: Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
-app2LawCmps ds_dOrS a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
-    (<*>) ds_dOrS (pure a)
-    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_dOrS
-    error: Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
+app0LawCmps g ds_dOuf :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
+    (<*>) (pure g) ds_dOuf
+    ==> fmap g ds_dOuf
+    error: conversion 3/9 of 'app0LawCmps' (tactic reversed (prop)) failed:
+           Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
+           └─ decl app0LawCmps (9 conversions)
+              ├─ !! conversion 3/9 of 'app0LawCmps' (tactic reversed (prop)) failed:
+              ├─ conv 3/9: reversed (prop)
+              │  ├─ !! conversion 3/9 of 'app0LawCmps' (tactic reversed (prop)) failed:
+              │  └─ prop 'a0
+              │     ├─ !! Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) (fmap (<*>) (pure (pure g))) (ds_dOuf)
+              │     │  expr:
+              │     │  (<*>) (pure (<*>)) (pure (pure g))
+              │     └─ Get diff:
+              │          cntr_expr: fmap
+              │               expr: (<*>)
+              ├─ conv 2/9: inst
+              │  └─ inst '<*>
+              │     ├─ Compare result: True
+              │     ├─ InstAt <*>
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance method for inst: $c<*>
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance for instance_method: $fApplicativeCmps
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute selector for instance_method: <*>
+              │     │  └─ Try simplifyOptFunc n=0
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) (fmap (<*>) (pure (pure g))) (ds_dOuf)
+              │     │  expr:
+              │     │  (<*>) (pure (pure g)) ds_dOuf
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: (<*>)
+              └─ conv 1/9: inst
+                 └─ inst 'pure
+                    ├─ Compare result: True
+                    ├─ InstAt pure
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance method for inst: $cpure
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance for instance_method: $fApplicativeCmps
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute selector for instance_method: pure
+                    │  └─ Try simplifyOptFunc n=0
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  (<*>) (pure (pure g)) ds_dOuf
+                    │  expr:
+                    │  pure g
+                    └─ Get diff:
+                         cntr_expr: pure
+                              expr: pure
+app2LawCmps ds_dOuw a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
+    (<*>) ds_dOuw (pure a)
+    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_dOuw
+    error: conversion 3/16 of 'app2LawCmps' (tactic reversed (prop)) failed:
+           Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
+           └─ decl app2LawCmps (16 conversions)
+              ├─ !! conversion 3/16 of 'app2LawCmps' (tactic reversed (prop)) failed:
+              ├─ conv 3/16: reversed (prop)
+              │  ├─ !! conversion 3/16 of 'app2LawCmps' (tactic reversed (prop)) failed:
+              │  └─ prop 'a0
+              │     ├─ !! Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) (fmap (<*>) (ds_dOuw)) (pure (pure a))
+              │     │  expr:
+              │     │  (<*>) (pure (<*>)) (ds_dOuw)
+              │     └─ Get diff:
+              │          cntr_expr: fmap
+              │               expr: (<*>)
+              ├─ conv 2/16: inst
+              │  └─ inst '<*>
+              │     ├─ Compare result: True
+              │     ├─ InstAt <*>
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance method for inst: $c<*>
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance for instance_method: $fApplicativeCmps
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute selector for instance_method: <*>
+              │     │  └─ Try simplifyOptFunc n=0
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) (fmap (<*>) (ds_dOuw)) (pure (pure a))
+              │     │  expr:
+              │     │  (<*>) ds_dOuw (pure (pure a))
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: (<*>)
+              └─ conv 1/16: inst
+                 └─ inst 'pure
+                    ├─ Compare result: True
+                    ├─ InstAt pure
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance method for inst: $cpure
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance for instance_method: $fApplicativeCmps
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute selector for instance_method: pure
+                    │  └─ Try simplifyOptFunc n=0
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  (<*>) ds_dOuw (pure (pure a))
+                    │  expr:
+                    │  pure a
+                    └─ Get diff:
+                         cntr_expr: pure
+                              expr: pure
 app3LawCmps g a :: (Applicative f, Applicative g) => (a -> b) -> a -> Cmps f g b
     (<*>) (pure g) (pure a)
     ==> pure (g a)
-    error: Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
+    error: conversion 4/8 of 'app3LawCmps' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
+           └─ decl app3LawCmps (8 conversions)
+              ├─ !! conversion 4/8 of 'app3LawCmps' (tactic prop) failed:
+              ├─ conv 4/8: prop
+              │  ├─ !! conversion 4/8 of 'app3LawCmps' (tactic prop) failed:
+              │  └─ prop 'a0
+              │     ├─ !! Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) ((<*>) (pure (<*>)) (pure (pure g))) (pure (pure a))
+              │     │  expr:
+              │     │  fmap (<*>) (pure (pure g))
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: fmap
+              ├─ conv 3/8: inst
+              │  └─ inst '<*>
+              │     ├─ Compare result: True
+              │     ├─ InstAt <*>
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance method for inst: $c<*>
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance for instance_method: $fApplicativeCmps
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute selector for instance_method: <*>
+              │     │  └─ Try simplifyOptFunc n=0
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) (fmap (<*>) (pure (pure g))) (pure (pure a))
+              │     │  expr:
+              │     │  (<*>) (pure (pure g)) (pure (pure a))
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: (<*>)
+              ├─ conv 2/8: inst
+              │  └─ inst 'pure
+              │     ├─ Compare result: True
+              │     ├─ InstAt pure
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance method for inst: $cpure
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance for instance_method: $fApplicativeCmps
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute selector for instance_method: pure
+              │     │  └─ Try simplifyOptFunc n=0
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) (pure (pure g)) (pure (pure a))
+              │     │  expr:
+              │     │  pure a
+              │     └─ Get diff:
+              │          cntr_expr: pure
+              │               expr: pure
+              └─ conv 1/8: inst
+                 └─ inst 'pure
+                    ├─ Compare result: True
+                    ├─ InstAt pure
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance method for inst: $cpure
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance for instance_method: $fApplicativeCmps
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute selector for instance_method: pure
+                    │  └─ Try simplifyOptFunc n=0
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  (<*>) (pure (pure g)) (pure a)
+                    │  expr:
+                    │  pure g
+                    └─ Get diff:
+                         cntr_expr: pure
+                              expr: pure
 lemma0 hs gs as :: Applicative f => f (b -> c) -> f (a -> b) -> f a -> f c
     (.) ((.) (<*>)) ((.) (<*>) ((<*>) (pure (.)))) hs gs as
     ==> (.) (\ v_B2 -> ($) v_B2 (<*>)) ((.) (.) ((.) (.) (<*>))) hs gs as
-    error: Unexpected postulate. Not found match with comment `ExampleNotImpl.a4`
-app4LawCmps ds_dOsu ds_dOsv ds_dOsw :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
-    (<*>) ((<*>) ((<*>) (pure (.)) ds_dOsu) ds_dOsv) ds_dOsw
-    ==> (<*>) ds_dOsu ((<*>) ds_dOsv ds_dOsw)
-    error: Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
-functor1LawState ds_dOrb :: State s b -> State s b
-    fmap id ds_dOrb
-    ==> ds_dOrb
+    error: conversion 4/10 of 'lemma0' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ExampleNotImpl.a4`
+           └─ decl lemma0 (10 conversions)
+              ├─ !! conversion 4/10 of 'lemma0' (tactic prop) failed:
+              ├─ conv 4/10: prop
+              │  ├─ !! conversion 4/10 of 'lemma0' (tactic prop) failed:
+              │  └─ prop 'a4
+              │     ├─ !! Unexpected postulate. Not found match with comment `ExampleNotImpl.a4`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) hs ((<*>) gs as)
+              │     │  expr:
+              │     │  (<*>) ((<*>) ((<*>) (pure (.)) hs) gs) as
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: (<*>)
+              ├─ conv 3/10: def
+              │  └─ def '.
+              │     ├─ Compare result: True
+              │     ├─ DefAt .
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  └─ Substitute def for function: .
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) ((<*>) ((<*>) (pure (.)) hs) gs) as
+              │     │  expr:
+              │     │  (.) (<*>) ((<*>) (pure (.))) hs gs
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: (.)
+              ├─ conv 2/10: def
+              │  └─ def '.
+              │     ├─ Compare result: True
+              │     ├─ DefAt .
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  └─ Substitute def for function: .
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) ((.) (<*>) ((<*>) (pure (.))) hs gs) as
+              │     │  expr:
+              │     │  (.) (<*>) ((.) (<*>) ((<*>) (pure (.))) hs) gs as
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: (.)
+              └─ conv 1/10: def
+                 └─ def '.
+                    ├─ Compare result: True
+                    ├─ DefAt .
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: .
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  (.) (<*>) ((.) (<*>) ((<*>) (pure (.))) hs) gs as
+                    │  expr:
+                    │  (.) ((.) (<*>)) ((.) (<*>) ((<*>) (pure (.)))) hs gs as
+                    └─ Get diff:
+                         cntr_expr: (.)
+                              expr: (.)
+app4LawCmps ds_dOv8 ds_dOv9 ds_dOva :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
+    (<*>) ((<*>) ((<*>) (pure (.)) ds_dOv8) ds_dOv9) ds_dOva
+    ==> (<*>) ds_dOv8 ((<*>) ds_dOv9 ds_dOva)
+    error: conversion 3/34 of 'app4LawCmps' (tactic prop) failed:
+           Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
+           └─ decl app4LawCmps (34 conversions)
+              ├─ !! conversion 3/34 of 'app4LawCmps' (tactic prop) failed:
+              ├─ conv 3/34: prop
+              │  ├─ !! conversion 3/34 of 'app4LawCmps' (tactic prop) failed:
+              │  └─ prop 'a0
+              │     ├─ !! Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) ((<*>) ((<*>) ((<*>) (pure (<*>)) (pure (pure (.)))) (ds_dOv8)) ds_dOv9) ds_dOva
+              │     │  expr:
+              │     │  fmap (<*>) (pure (pure (.)))
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: fmap
+              ├─ conv 2/34: inst
+              │  └─ inst '<*>
+              │     ├─ Compare result: True
+              │     ├─ InstAt <*>
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance method for inst: $c<*>
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute instance for instance_method: $fApplicativeCmps
+              │     │  ├─ Try simplifyOptFunc n=0
+              │     │  ├─ Substitute selector for instance_method: <*>
+              │     │  └─ Try simplifyOptFunc n=0
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  (<*>) ((<*>) ((<*>) (fmap (<*>) (pure (pure (.)))) (ds_dOv8)) ds_dOv9) ds_dOva
+              │     │  expr:
+              │     │  (<*>) (pure (pure (.))) ds_dOv8
+              │     └─ Get diff:
+              │          cntr_expr: (<*>)
+              │               expr: (<*>)
+              └─ conv 1/34: inst
+                 └─ inst 'pure
+                    ├─ Compare result: True
+                    ├─ InstAt pure
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance method for inst: $cpure
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance for instance_method: $fApplicativeCmps
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute selector for instance_method: pure
+                    │  └─ Try simplifyOptFunc n=0
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  (<*>) ((<*>) ((<*>) (pure (pure (.))) ds_dOv8) ds_dOv9) ds_dOva
+                    │  expr:
+                    │  pure (.)
+                    └─ Get diff:
+                         cntr_expr: pure
+                              expr: pure
+functor1LawState ds_dOtP :: State s b -> State s b
+    fmap id ds_dOtP
+    ==> ds_dOtP
 proved: 1, failed: 5

@@ -60,6 +60,7 @@ library
     -- Modules exposed from the library.
     exposed-modules:
         PrettyString
+        Log
         AstInfo
         Kernel
         Tactic

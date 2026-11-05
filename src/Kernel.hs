@@ -33,6 +33,7 @@ module Kernel
     KernelST(..)
   , KernelM
   , logMsg
+  , withScope
     -- * Judgments
   , Theorem
   , thmLeft
@@ -51,7 +52,9 @@ module Kernel
   , Ctx(..)
   , alphaEq
   , alphaEqWithEnv
+    -- * Rendering for logs and errors
   , prettyString
+  , prettyExpr
     -- * Trusted services and registry
   , madePostulate
   , inlineLets
@@ -63,12 +66,16 @@ module Kernel
 
 import GHC.Core
 import GHC.Core.Map.Type (DeBruijn(..), deBruijnize, extendCMEs)
-import GHC.Plugins hiding (getModule)
+import GHC.Core.Predicate ( isDictTy )
+import GHC.Plugins hiding (getModule, appPrec)
+import GHC.Utils.Outputable ( withPprStyle, defaultUserStyle )
 
 import Control.Monad.State.Lazy ( StateT, gets, modify )
 import Control.Monad.Except ( ExceptT, MonadError(..) )
+import Data.List ( find, intercalate )
+
+import Log ( LogNode(..) )
 import Data.Generics.Uniplate.Data (universe)
-import Data.List (find)
 
 -- Simplifier
 import GHC.Unit.External (initExternalUnitCache, eucEPS, ExternalPackageState(..))
@@ -109,14 +116,16 @@ instance Outputable PostlDef where
       )
 
 -- | The state the kernel runs in: function tables, the postulate
--- registry, the GHC session, and the kernel's log lines (most recent
--- first; the caller splices them out).
+-- registry, the GHC session, the debug log (most recent first; the
+-- caller splices it out) and the stack of scopes opened by
+-- 'withScope'.
 data KernelST = KernelST {
   st_funcdefs  :: [FuncDef],
   st_base_defs :: [FuncDef],
   st_postldefs :: [PostlDef],
   st_hscenv    :: HscEnv,
-  ks_log       :: [String]
+  ks_log       :: [LogNode],
+  ks_frames    :: [(String, [LogNode])]
 }
 
 -- | Kernel monad: errors, kernel state, IO for the GHC engines.
@@ -124,11 +133,161 @@ type KernelM = ExceptT String (StateT KernelST IO)
 
 -- | Emit a log line into the kernel state.
 logMsg :: String -> KernelM ()
-logMsg msg = modify (\st -> st { ks_log = msg : ks_log st })
+logMsg msg = modify (\st -> st { ks_log = LogLine msg : ks_log st })
 
--- | Rendering for kernel error messages; one line over the GHC API.
+-- | Run an action as one scope of the log: everything it emits nests
+-- under the header. Exception-safe: on an error the scope closes with
+-- a @!!@ failure marker (the death site stays visible in the tree even
+-- when an outer handler recovers), then the error is rethrown.
+withScope :: String -> KernelM a -> KernelM a
+withScope hdr act =
+  do
+    outer <- gets ks_log
+    modify (\st -> st { ks_log = [] })
+    r <- act `catchError` \e -> close outer [LogLine ("!! " ++ firstLine e)] >> throwError e
+    close outer []
+    return r
+  where
+    close outer extra = do
+      inner <- gets ks_log
+      modify (\st -> st { ks_log = LogScope hdr (extra ++ inner) : outer })
+    firstLine = unwords . take 1 . lines
+
+
+---- RENDERING FOR LOGS AND ERRORS
+-- | Like GHC's own display, but without unique suffixes on internal
+-- names (the report style).
 prettyString :: (Outputable a) => a -> String
-prettyString = showSDocUnsafe . ppr
+prettyString = showSDocUnsafe . withPprStyle defaultUserStyle . ppr
+
+-- $userexpr
+-- Expressions rendered the way they are written in the source: type
+-- applications, dictionary arguments and binders, casts and ticks are
+-- omitted. This is the rendering of every log and error dump, so the
+-- full desugared Core never has to be read.
+--
+
+-- | Application precedence; arguments of an application are rendered
+-- atomically, so anything looser gets parenthesized.
+appPrec :: Int
+appPrec = 10
+
+prettyExpr :: CoreExpr -> String
+prettyExpr e = showsE 0 e ""
+
+showsE :: Int -> CoreExpr -> ShowS
+showsE p expr = case expr of
+  Var v | isSymOcc (getOccName v)
+          -> showParen True (showString (prettyString v))
+        | otherwise
+          -> showString (prettyString v)
+  Lit l      -> showString (prettyString l)
+  Cast e _   -> showsE p e
+  Tick _ e   -> showsE p e
+  Type _     -> showString "<type>"
+  Coercion _ -> showString "<coercion>"
+  App{} ->
+    let (h, as) = collectApp expr
+        ppH | atom h    = showsE 0 h
+            | otherwise = showParen True (showsE 0 h)
+    in  showParen (p > appPrec)
+          (ppH . foldl (.) id [showChar ' ' . ppArg a | a <- as, visibleArg a])
+  Lam{} | (bs, body) <- collectValLams expr
+        , not (null bs) ->
+    showParen (p > 0) $
+      showString ("\\ " ++ unwords (map prettyString bs) ++ " -> ")
+        . showsE 0 body
+  Lam _ e -> showsE p e
+  Let (NonRec b r) body ->
+    showParen (p > 0) $
+      showString ("let " ++ prettyString b ++ " = ")
+        . showsE 0 r . showString " in " . showsE 0 body
+  Let (Rec _) _ -> showString (prettyString expr)
+  Case scrut _ _ alts ->
+    showParen (p > 0) $
+      showString ("case " ++ showsE 0 scrut "" ++ " of { ")
+        . showString (intercalate "; " (map ppAlt alts))
+        . showString " }"
+    where
+      ppAlt (Alt con bs rhs) =
+        unwords (conStr con : [prettyString b | b <- bs, shownBinder b])
+          ++ " -> " ++ showsE 0 rhs ""
+      conStr DEFAULT = "_"
+      conStr (LitAlt l) = prettyString l
+      conStr (DataAlt dc)
+        | isSymOcc (getOccName dc) = "(" ++ prettyString dc ++ ")"
+        | otherwise                = prettyString dc
+  where
+    -- an argument is shown atomically only if it stays atomic once
+    -- its invisible arguments are peeled off
+    ppArg a
+      | atomArg a = showsE 0 a
+      | otherwise = showParen True (showsE 0 a)
+
+-- | Split an application spine into head and arguments.
+collectApp :: CoreExpr -> (CoreExpr, [CoreExpr])
+collectApp (App f a) = (h, as ++ [a]) where (h, as) = collectApp f
+collectApp e         = (e, [])
+
+atom :: CoreExpr -> Bool
+atom Var{} = True
+atom Lit{} = True
+atom _     = False
+
+-- | Peel invisible arguments off an application spine: an expression
+-- like @id \@a@ is atomic for the user, it reads as @id@.
+stripSpineInvis :: CoreExpr -> CoreExpr
+stripSpineInvis (App f a)
+  | visibleArg a = App (stripSpineInvis f) a
+  | otherwise    = stripSpineInvis f
+stripSpineInvis e = e
+
+-- | Is the argument atomic once its invisible arguments are peeled?
+atomArg :: CoreExpr -> Bool
+atomArg a = case stripSpineInvis a of
+  Var{} -> True
+  Lit{} -> True
+  _     -> False
+
+-- | Arguments invisible at the source level: type and coercion
+-- applications ('isDictArg' dictionaries).
+visibleArg :: CoreExpr -> Bool
+visibleArg Type{}     = False
+visibleArg Coercion{} = False
+visibleArg a          = not (isDictArg a)
+
+-- | Leading value-lambda binders and the body under them; type and
+-- dictionary binders are skipped.
+collectValLams :: CoreExpr -> ([Id], CoreExpr)
+collectValLams (Lam b e)
+  | shownBinder b = (b : bs, body) where (bs, body) = collectValLams e
+collectValLams e = ([], e)
+
+-- | Is the binder shown to the user? Type and dictionary binders are
+-- implicit at the source level.
+shownBinder :: Id -> Bool
+shownBinder b = not (isTyVar b) && not (isDictId b)
+
+isDictId :: Id -> Bool
+isDictId v = isDictTy (idType v)
+
+-- | Is the argument invisible at the source level? Either a
+-- dictionary variable, or an application of a compiler-generated
+-- evidence function (instances @$f…@, superclass selectors @$p1…@,
+-- method defaults @$c…@).
+isDictArg :: CoreExpr -> Bool
+isDictArg (Var v) = isDictId v
+isDictArg e = case headId e of
+  Just v  -> isEvidenceOcc (occNameString (getOccName v))
+  Nothing -> False
+  where
+    isEvidenceOcc occ = take 1 occ == "$" && length occ > 1
+
+headId :: CoreExpr -> Maybe Id
+headId (Var v)    = Just v
+headId (App f _)  = headId f
+headId (Cast e _) = headId e
+headId _          = Nothing
 
 
 ---- EXPRESSION EQUALITY (trusted)
@@ -239,8 +398,8 @@ kernelStep src proposed target =
     if not (alphaEq lhs src)
       then throwError $
         "Internal error. Kernel derivation does not start at the chain line." ++
-        "\n line: " ++ prettyString src ++
-        "\n  lhs: " ++ prettyString lhs ++ "\n"
+        "\n line: " ++ prettyExpr src ++
+        "\n  lhs: " ++ prettyExpr lhs ++ "\n"
       else do
         cmpCnvrs target rhs
         return Theorem { thmLeft = src, thmPrf = StepPrf proposed, thmRight = target }
@@ -248,6 +407,7 @@ kernelStep src proposed target =
   where
     checkStep step = case step of
       DefAt ctx f_id args ->
+        withScope ("DefAt " ++ prettyString f_id) $
         do
           (fl_id, func_body) <- getBodyByFuncId f_id
           logMsg $ "Substitute def for function: " ++ prettyString fl_id ++ "\n"
@@ -256,6 +416,7 @@ kernelStep src proposed target =
           return (plugCtx ctx (mkCoreApps (Var f_id) args), simpl_expr)
 
       RuleAt ctx site pstl ->
+        withScope ("RuleAt " ++ prettyString (pstl_id pstl)) $
         do
           checkRegistered pstl
           lookup_expr <- substRule [pstl] site
@@ -263,6 +424,7 @@ kernelStep src proposed target =
           return (plugCtx ctx site, simpl_expr)
 
       InstAt ctx site ->
+        withScope ("InstAt " ++ headFunc site) $
         do
           subst_inst <- substituteInst site
           subst_simp <- simplifyOptFunc subst_inst
@@ -271,11 +433,17 @@ kernelStep src proposed target =
           return (plugCtx ctx site, simpl_expr)
 
       EtaAt ctx diff_expr ->
+        withScope "EtaAt" $
         case diff_expr of
           Lam v1 (App f (Var v2))
             | v1 == v2, not (v1 `elemVarSet` exprFreeVars f) ->
                 return (plugCtx ctx diff_expr, plugCtx ctx f)
-          _ -> throwError $ "Error in analyzeEtaConv:\n" ++ prettyString diff_expr
+          _ -> throwError $ "Error in analyzeEtaConv:\n" ++ prettyExpr diff_expr
+
+    -- the function applied at a rewrite site, for a scope header
+    headFunc e = case collectArgs e of
+      (Var f, _) -> prettyString f
+      _          -> "?"
 
     -- Resolution of a class-method call to the instance implementation
     substituteInst expr =
@@ -425,8 +593,8 @@ simplifyOptFunc expr = go 0 expr
   where
     go :: Int -> CoreExpr -> KernelM CoreExpr
     go n _ | n >= 3 = throwError $
-      "Unexpected expression. Expression needs to much beta-reductions. " ++
-      "Default threshold = 3. Expr:\n" ++ prettyString expr ++ "\n"
+      "Unexpected expression. Expression needs too many beta-reductions. " ++
+      "Default threshold = 3. Expr:\n" ++ prettyExpr expr ++ "\n"
     go n e = do
       logMsg $ "Try simplifyOptFunc n=" ++ show n ++ "\n"
       let no_lets_expr = inlineLets (simpleOptExpr defaultSimpleOpts e)
@@ -469,10 +637,10 @@ substRule pstls expr =
 
     case lookupRule ru_opts in_scope_env act_fun f_target args_targetgs rules of
       Nothing -> do
-        logMsg     $ "Rule `" ++ rules_id_str ++ "`not fired." ++ "\n"
-        throwError $ "Rule `" ++ rules_id_str ++ "`not fired." ++
+        logMsg     $ "Rule `" ++ rules_id_str ++ "` not fired." ++ "\n"
+        throwError $ "Rule `" ++ rules_id_str ++ "` not fired." ++
           "\nRule:\n" ++ prettyString pstls ++
-          "\nExpr:\n" ++ prettyString expr ++ "\n"
+          "\nExpr:\n" ++ prettyExpr expr ++ "\n"
       Just (applied_rule, new_expr) -> do
           logMsg $ "Rule fired:" ++ rules_id_str ++ "\n"
           return $ reapplyExtraArgs applied_rule new_expr
@@ -527,10 +695,10 @@ cmpCnvrs e_cntr e | alphaEq e_cntr e = logMsg "Compare result: True\n"
 cmpCnvrs e_cntr e =
   do
     logMsg $
-      "EXPR: " ++ prettyString e ++ "\n" ++
+      "EXPR: " ++ prettyExpr e ++ "\n" ++
       "==?==\n" ++
-      "CNTR: " ++ prettyString e_cntr ++ "\n" ++
+      "CNTR: " ++ prettyExpr e_cntr ++ "\n" ++
       "Compare result: False\n"
     throwError $ "Error. Not equal." ++
-      "\n\nExpected: " ++ prettyString e_cntr ++
-      "\n\n    Got: " ++ prettyString e ++ "\n"
+      "\n\nExpected: " ++ prettyExpr e_cntr ++
+      "\n\n    Got: " ++ prettyExpr e ++ "\n"

@@ -20,7 +20,7 @@ module Tactic
     -- * Kernel API available to tactics
   , KernelM, logMsg, Theorem, thmLeft, thmRight
   , kernelStep, kernelBeta, postThm, transThm, symThm
-  , Pf(..), Ctx(..), alphaEq, prettyString
+  , Pf(..), Ctx(..), alphaEq, prettyString, prettyExpr
     -- * Chain markers
   , qed, postulate
     -- * Standard tactics
@@ -56,9 +56,12 @@ asTactic :: Tactic -> Tactic
 asTactic t = t
 
 -- | Run a theorem-producing computation as a tactic: an error becomes
--- \"no proof\".
+-- \"no proof\". The attempt is logged as a scope; what it died of
+-- stays visible in the tree even though the error is swallowed.
 attempt :: KernelM Theorem -> KernelM (Maybe Theorem)
-attempt ma = (Just <$> ma) `catchError` \_ -> return Nothing
+attempt ma = withScope "attempt" $
+  (Just <$> ma) `catchError` \e ->
+    logMsg ("!! caught: " ++ unwords (take 1 (lines e))) >> return Nothing
 
 
 ---- CHAIN MARKERS
@@ -119,14 +122,14 @@ reversed t l r = fmap symThm <$> t r l
 -- if neither proves anything, fall back to the original outcome.
 tryBothWays :: Tactic -> Tactic
 tryBothWays t l r = do
-  res <- tryTactic (t l r)
+  res <- withScope "try as given"   (tryTactic (t l r))
   case res of
     Right (Just thm) -> return (Just thm)
     Right Nothing    -> mirrored (return Nothing)
     Left err         -> mirrored (throwError err)
   where
     mirrored fallback = do
-      res <- tryTactic (t r l)
+      res <- withScope "try mirrored" (tryTactic (t r l))
       case res of
         Right (Just thm) -> return (Just (symThm thm))
         _                -> fallback
@@ -147,8 +150,7 @@ nameRef n = NameRef
 -- line, @control@ the next one; the transition goes @expr ≡ control@.
 
 defOne :: NameRef -> Integer -> Tactic
-defOne comment n expr control = do
-  logMsg "Evaluate def-conversion"
+defOne comment n expr control = withScope ("def '" ++ nrOcc comment) $ do
   (diff_expr, ctx) <-
     if n <= 0
       then firstDiff control expr
@@ -158,8 +160,7 @@ defOne comment n expr control = do
   Just <$> kernelStep expr (DefAt ctx func_id args) control
 
 propOne :: NameRef -> Tactic
-propOne comment expr control = do
-  logMsg "Evaluate prop-conversion"
+propOne comment expr control = withScope ("prop '" ++ nrOcc comment) $ do
   (diff_expr, ctx) <- firstDiff control expr
   postl_defs       <- gets st_postldefs
   let matchedPstls  = filter (nameMatchesId comment . pstl_id) postl_defs
@@ -174,16 +175,14 @@ propOne comment expr control = do
   Just <$> kernelStep expr (RuleAt ctx diff_expr pstl) control
 
 instOne :: NameRef -> Tactic
-instOne comment expr control = do
-  logMsg "Evaluate inst-conversion"
+instOne comment expr control = withScope ("inst '" ++ nrOcc comment) $ do
   (diff_expr, ctx) <- firstDiff control expr
   let (func, _) = collectArgs diff_expr
   _ <- checkComment comment func
   Just <$> kernelStep expr (InstAt ctx diff_expr) control
 
 etaOne :: Tactic
-etaOne expr control = do
-  logMsg "Evaluate eta-reduction"
+etaOne expr control = withScope "eta" $ do
   (diff_expr, ctx) <- firstDiff control expr
   Just <$> kernelStep expr (EtaAt ctx diff_expr) control
 
@@ -197,8 +196,8 @@ firstDiff contrl_expr expr =
   do
     (d_expr, ctx, _) <- go ([], []) contrl_expr expr
     logMsg $ "firstDiff result:" ++
-      "\ncntr_expr:\n" ++ prettyString contrl_expr ++
-      "\nexpr:\n" ++ prettyString d_expr ++ "\n"
+      "\ncntr_expr:\n" ++ prettyExpr contrl_expr ++
+      "\nexpr:\n" ++ prettyExpr d_expr ++ "\n"
     return (d_expr, ctx)
 
   where
@@ -244,10 +243,11 @@ firstDiff contrl_expr expr =
     updBuilder updater (diff_expr, ctx, _) = (diff_expr, updater ctx, False)
     checkEq cm_envs ce e is_collect
       | alphaEqWithEnv cm_envs ce e = throwError $ "No difference." ++
-        "\n  cntr_expr: " ++ prettyString ce ++
-        "\n       expr: " ++ prettyString e ++ "\n"
+        "\n  cntr_expr: " ++ prettyExpr ce ++
+        "\n       expr: " ++ prettyExpr e ++ "\n"
       | otherwise    = do
-        logMsg $ "Get diff:\n  cntr_expr: " ++ prettyString ce ++ "\n       expr: " ++ prettyString e ++ "\n"
+        -- candidate diffs may later be discarded by '<|>' backtracking
+        logMsg $ "Get diff:\n  cntr_expr: " ++ prettyExpr ce ++ "\n       expr: " ++ prettyExpr e ++ "\n"
         return (e, Hole, is_collect)
 
 -- | The @n@-th (1-based) appearance of the quoted name in the

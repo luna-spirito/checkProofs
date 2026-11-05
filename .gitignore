@@ -23,4 +23,4 @@ cabal.project.local~
 .ghc.environment.*
 AGENTS.md
 .direnv
-logs
+.zcode

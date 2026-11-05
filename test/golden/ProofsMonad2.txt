@@ -1,4 +1,4 @@
-ANALUZING FILE: examples/ProofsMonad2.hs
+ANALYZING FILE: examples/ProofsMonad2.hs
 
 mjfr1 :: AltMonad m => m a -> m a
     (.) joi ret

@@ -1,4 +1,4 @@
-ANALUZING FILE: examples/CustomTactic.hs
+ANALYZING FILE: examples/CustomTactic.hs
 
 betaChar :: Char
     C# 'b'#
@@ -9,5 +9,10 @@ revBetaChar :: Char
 failChar :: Char
     C# 'a'#
     ==> C# 'b'#
-    error: Tactic never gave no proof.
+    error: conversion 1/1 of 'failChar' (tactic never) failed:
+           Tactic never gave no proof.
+           └─ decl failChar (1 conversions)
+              ├─ !! conversion 1/1 of 'failChar' (tactic never) failed:
+              └─ conv 1/1: never
+                 └─ !! conversion 1/1 of 'failChar' (tactic never) failed:
 proved: 2, failed: 1
