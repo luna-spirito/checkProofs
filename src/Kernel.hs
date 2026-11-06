@@ -76,6 +76,7 @@ import GHC.Plugins hiding (getModule, appPrec)
 import GHC.Utils.Outputable ( withPprStyle, defaultUserStyle )
 
 import Control.Monad.State.Lazy ( StateT, gets, modify )
+import Control.Monad ( when )
 import Control.Monad.Except ( ExceptT, MonadError(..) )
 import Data.List ( find, intercalate )
 import Data.Maybe ( isJust )
@@ -808,7 +809,17 @@ substRule pstls expr =
       rules_id_str = show $ map (prettyString . pstl_id) pstls
       (Var f_target, args_targetgs) = collectArgs expr
 
-    case lookupRule ru_opts in_scope_env act_fun f_target args_targetgs rules of
+    -- GHC selects rules by the head name before matching (its RuleBase
+    -- is keyed on the function name); the matcher itself assumes the
+    -- rule template's argument spine lines up with the target spine.
+    let fn_rules = filter ((== getName f_target) . ru_fn) rules
+    when (null fn_rules && not (null rules)) $ do
+      logMsg $ "Rule `" ++ rules_id_str ++ "` not fired.\n"
+      throwError $ "Rule `" ++ rules_id_str ++ "` does not apply here." ++
+        "\nThe rule rewrites about `" ++ prettyString (ru_fn (pstl_rule (head pstls))) ++
+        "`, the rewrite site head is `" ++ prettyString f_target ++ "`." ++
+        "\nExpr:\n" ++ prettyExpr expr ++ "\n"
+    case lookupRule ru_opts in_scope_env act_fun f_target args_targetgs fn_rules of
       Nothing -> do
         logMsg     $ "Rule `" ++ rules_id_str ++ "` not fired." ++ "\n"
         throwError $ "Rule `" ++ rules_id_str ++ "` not fired." ++

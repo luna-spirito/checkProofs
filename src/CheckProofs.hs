@@ -33,7 +33,7 @@ import GHC.Core.Predicate ( isDictId )
 import GHC.Plugins hiding (L, getModule)
 import Control.Monad.IO.Class (MonadIO)
 
-import System.FilePath ((</>), takeExtension)
+import System.FilePath ((</>), takeExtension, takeDirectory, takeFileName)
 import System.Directory
     ( XdgDirectory (..)
     , doesDirectoryExist
@@ -41,6 +41,7 @@ import System.Directory
     , getXdgDirectory
     , listDirectory
     )
+
 import Control.Monad.State.Lazy ( StateT, runStateT, gets, modify )
 import Control.Monad.Except ( ExceptT, runExceptT, MonadError(..) )
 import Control.Exception (SomeException)
@@ -48,7 +49,7 @@ import Control.Monad (filterM)
 import Data.Maybe (maybeToList)
 import Data.Generics.Uniplate.Data (universe)
 import Data.Functor ((<&>))
-import Data.List (find, isPrefixOf, nubBy, unsnoc)
+import Data.List (find, isPrefixOf, nubBy, unsnoc, partition)
 import Data.Function (on)
 import Unsafe.Coerce (unsafeCoerce)
 
@@ -100,6 +101,10 @@ checkProofsResult filePath = do
                     Opt_UnoptimizedCoreForInterpreter)
           { backend = interpreterBackend
           , ghcLink = LinkInMemory
+          -- the finder resolves the checked file's imports against the
+          -- target directories; explicit targets (the file itself and
+          -- ProofBase) do not need this
+          , importPaths = takeDirectory filePath : importPaths dflags'
           , packageDBFlags =
               [PackageDB (PkgDbPath db) | db <- maybeToList pkgDb ++ storeDbs]
                 ++ packageDBFlags dflags'
@@ -109,13 +114,13 @@ checkProofsResult filePath = do
     _ <- setSessionDynFlags dflags
 
     let analyzing_file_str = "ANALYZING FILE: " ++ filePath ++ "\n"
-    (mg_main, mg_base) <- getModulesGuts filePath
+    (mg_main, mg_deps, mg_base) <- getModulesGuts filePath
     -- The session record captured now (after the load) carries the
     -- home package table of the linked modules; the tactic loader
     -- compiles expressions against it.
     session <- getSession
 
-    let astState = getState session (mg_binds mg_main) (mg_binds mg_base)
+    let astState = getState session (mg_binds mg_main) (map mg_binds mg_deps) (mg_binds mg_base)
     astState' <- liftIO $ resolveTactics astState
     (report, theorems) <- liftIO $ analyzeModuleSt astState'
 
@@ -171,8 +176,12 @@ findCabalStoreDbs = do
 
 
 
--- | Get Module guts for provided file and ProofsBase.hs
-getModulesGuts :: GhcMonad m => String -> m (ModGuts, ModGuts)
+-- | Get Module guts for provided file, all its home-module imports
+-- and ProofsBase.hs. The checked file's module is @main@; the other
+-- home modules (transitive imports besides 'ProofBase') are checked
+-- alongside it, so their proved lemmas register as postulates for the
+-- main module's @T.prop@.
+getModulesGuts :: GhcMonad m => String -> m (ModGuts, [ModGuts], ModGuts)
 getModulesGuts filePath =
   do
     targets <- mapM (\fp -> guessTarget fp Nothing Nothing) [filePath, proofbasePath]
@@ -180,18 +189,23 @@ getModulesGuts filePath =
     _ <- load LoadAllTargets
 
     modGraph <- depanal [] False
-    mg_base  <-
-      case find (\m -> "ProofBase" == showSDocUnsafe (ppr (moduleName (ms_mod m)))) $ mgModSummaries modGraph of
-        Just ms -> getModGuts ms
-        Nothing -> error $ "Error. Module `ProofBase` not found. All modules:\n" ++ showSDocUnsafe (ppr (map (moduleName . ms_mod) (mgModSummaries modGraph)))
-    mg_main <-
-      case filter (\m -> "ProofBase" /= showSDocUnsafe (ppr (moduleName (ms_mod m)))) $ mgModSummaries modGraph of
+    let (base_summs, rest) = partition isBase $ mgModSummaries modGraph
+    mg_base <-
+      case base_summs of
         [ms] -> getModGuts ms
-        _    -> error "Error. Expected to find single NOT `ProofBase` Module"
-    return (mg_main, mg_base)
+        _    -> error $ "Error. Expected single `ProofBase` module. All modules:\n" ++ showSDocUnsafe (ppr (map (moduleName . ms_mod) (mgModSummaries modGraph)))
+    let (main_summs, dep_summs) = partition isMainFile rest
+    mg_main <-
+      case main_summs of
+        [ms] -> getModGuts ms
+        _    -> error $ "Error. Expected to find single module for " ++ filePath ++ ". All modules:\n" ++ showSDocUnsafe (ppr (map (moduleName . ms_mod) rest))
+    mg_deps <- mapM getModGuts dep_summs
+    return (mg_main, mg_deps, mg_base)
   where
     getModGuts :: GhcMonad m => ModSummary -> m ModGuts
     getModGuts ms = parseModule ms >>= typecheckModule >>= desugarModule <&> dm_core_module
+    isBase = ("ProofBase" ==) . moduleNameString . moduleName . ms_mod
+    isMainFile ms = maybe False ((== takeFileName filePath) . takeFileName) (ml_hs_file (ms_location ms))
 
 
 ---- COLLECTING AST STATE
@@ -257,9 +271,11 @@ transThm tl tr = zoomKernel $ Kernel.transThm tl tr
 madePostulate :: Id -> Theorem -> CheckerM ()
 madePostulate fn_id thm = zoomKernel $ Kernel.madePostulate fn_id thm
 
--- | Get Checker state
-getState :: HscEnv -> CoreProgram -> CoreProgram -> CheckerST
-getState hscEnv core_binds base_binds = CheckerST {
+-- | Get Checker state. The chains of the checked module and of its
+-- home-module imports share one definition pool and one dependency
+-- order (see "SortDecls").
+getState :: HscEnv -> CoreProgram -> [CoreProgram] -> CoreProgram -> CheckerST
+getState hscEnv core_binds dep_binds base_binds = CheckerST {
   st_kernel = KernelST {
     st_funcdefs  = binds,
     st_base_defs = flattenBinds base_binds,
@@ -275,7 +291,7 @@ getState hscEnv core_binds base_binds = CheckerST {
   -- TODO. maybe add st_counter = CheckerCounter{}
 }
   where
-  binds    = map (fmap inlineLets) $ flattenBinds core_binds
+  binds    = map (fmap inlineLets) $ flattenBinds (concat dep_binds ++ core_binds)
   sortedDeclConvrs = case sorteDeclConvrs $ concatMap collectConvrs binds of
     Left cyrcles -> error $ "Error. Cyrcle dependencies were found.\n" ++ showSDocUnsafe (ppr cyrcles)
     Right sdc    -> sdc

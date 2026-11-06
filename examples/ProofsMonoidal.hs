@@ -6,7 +6,7 @@ import ProofBase
 import Tactic qualified as T
 -- import Compose (composeAssoc, composeLeftNeutral)  -- Нужно только для пруфчекенга, живет в комментариях
 -- import ProofsFunctor
--- import ProofsApplicative
+import ProofsApplicative (f1, f2, a0, a1, a2, a3, a4)
 
 import Control.Applicative
 import  Control.Monad.State.Lazy
@@ -159,26 +159,6 @@ r2l (x, (y, z)) = ((x, y), z)
 l2r :: ((a, b), c) -> (a, (b, c))
 l2r ((x, y), z) = (x, (y, z))
 
--- Заглушки вместо лемм из ProofsFunctor/ProofsApplicative: имена нужны в
--- scope для Name-цитат, но без аннотаций они не становятся постулатами
-f1 :: Functor f => f a -> f a
-f1 = fmap id
-
-f2 :: Functor f => (b -> c) -> (a -> b) -> f a -> f c
-f2 g h = fmap g . fmap h
-
-a0 :: Applicative f => (a -> a) -> f a -> f a
-a0 g as = pure g <*> as
-
-a2 :: Applicative f => f (a -> b) -> a -> f b
-a2 gs a = gs <*> pure a
-
-a3 :: Applicative f => (a -> b) -> a -> f b
-a3 g a = pure g <*> pure a
-
-a4 :: Applicative f => f (b -> c) -> f (a -> b) -> f a -> f c
-a4 hs gs as = pure (.) <*> hs <*> gs <*> as
-
 {-
 Пара таких функций задает изоморфизм между типами (a, (b, c)) и ((a, b), c):
 r2l . l2r = id :: ((a, b), c) -> ((a, b), c)
@@ -245,17 +225,6 @@ ml4 :: Monoidal f => (a1 -> a2) -> (b1 -> b2) -> f a1 -> f b1 -> f (a2, b2)
 ml4 g h as bs = 
      fmap (\(x, y) -> (g x, h y)) (as *&* bs) --. T.postulate
  === fmap g as *&* fmap h bs                  --. T.qed
- 
--- {- AAAAAAA
---------------------------------------------------------------
-{-
-instance Monoidal Maybe where
-  unit :: Maybe ()
-  unit = Just ()
-  (*&*) :: Maybe a -> Maybe b -> Maybe (a, b)
-  Just x *&* Just y = Just (x,y)
-  _      *&* _      = Nothing
--}
 
 {-
 -- (1) Left identity
@@ -322,29 +291,6 @@ pair' as bs = pure (,) <*> as <*> bs
 Покажите, что из аппликативных законов следуют моноидальные.
 Иначе говоря покажите, что реализованные вами unit' и pair'
 подчиняются законам моноидальных функторов.
--}
-
-{-
-Для справки, импортируются из ProofsApplicative 
-a1 :: Applicative f => f a -> f a
-a1 as  =
-     pure id <*> as  --. T.postulate
- === as
-
-a2 :: Applicative f => f (a -> b) -> a -> f b
-a2 gs a  =
-     gs <*> pure a --. T.postulate
- === pure ($ a) <*> gs
-
-a3 :: Applicative f => (a -> b) -> a -> f b
-a3 g a  =
-     pure g <*> pure a   --. T.postulate
- === pure (g a)
-
-a4 :: Applicative f => f (b -> c) -> f (a -> b) -> f a -> f c
-a4 hs gs as  =
-     pure (.) <*> hs <*> gs <*> as   --. T.postulate
- === hs <*> (gs <*> as)
 -}
 
 {-
@@ -663,7 +609,7 @@ lemmaAL3 g a  =
  
 appLaw3 :: Monoidal f => (a -> b) -> a -> f b
 appLaw3 g a = 
-     ap' (pure' g)  (pure' a)      --. T.prop 'a0
+     ap' (pure' g)  (pure' a)      --. T.prop 'appLaw0
  === fmap g (pure' a)             --. T.def 'pure'
  === fmap g (fmap (const a) unit) --. T.prop 'f2 -- [f2]
  === fmap (g . const a) unit      --. T.prop 'lemmaAL3
@@ -720,5 +666,3 @@ appLaw4' gs hs as =
  === fmap (uncurry (. apP)) (gs *&* (hs *&* as))            --. T.prop 'lem2
  === ap' gs (fmap apP (hs *&* as))                          --. T.reversed (T.def 'ap')
  ===ap' gs (ap' hs as)
-
--- AAAAAA-}
