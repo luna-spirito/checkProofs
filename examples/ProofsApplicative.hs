@@ -360,7 +360,7 @@ app2LawArrow g a =
      g <*> pure a               --. T.inst '(<*>)
  === (\x -> g x (pure a x))     --. T.inst 'pure
  === (\x -> g x a)              --. T.reversed (T.def '($))
- === (\x -> ($) (g x) a)        --. T.postulate -- {section}
+ === (\x -> ($) (g x) a)        -- {section}
  === (\x -> ($ a) (g x))        --. T.reversed (T.inst 'pure)
  === (\x -> pure ($ a) x (g x)) --. T.reversed (T.inst '(<*>))
  === pure ($ a) <*> g           --. T.qed

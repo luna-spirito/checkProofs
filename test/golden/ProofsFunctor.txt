@@ -12,40 +12,40 @@ fmapFREE fm g h :: Functor f => (forall a1 b1. (a1 -> b1) -> f a1 -> f b1) -> (b
 f2fromf1 g h :: Functor f => (b -> c) -> (a -> b) -> f a -> f c
     (.) (fmap g) (fmap h)
     ==> fmap ((.) g h)
-functor1LawMaybe ds_d1B6Z :: Maybe a -> Maybe a
+functor1LawMaybe ds_d1B6T :: Maybe a -> Maybe a
     fmap id Nothing
     ==> Nothing
     fmap id (Just a)
     ==> Just a
-functor2LawMaybe g h ds_d1B6R :: (b -> c) -> (a -> b) -> Maybe a -> Maybe c
+functor2LawMaybe g h ds_d1B6L :: (b -> c) -> (a -> b) -> Maybe a -> Maybe c
     (.) (fmap g) (fmap h) Nothing
     ==> fmap ((.) g h) Nothing
     (.) (fmap g) (fmap h) (Just a)
     ==> fmap ((.) g h) (Just a)
-functor1LawList ds_d1B6G :: [a] -> [a]
+functor1LawList ds_d1B6A :: [a] -> [a]
     fmap id []
     ==> []
     fmap id ((:) x xs)
     ==> (:) x xs
-functor2LawList g h ds_d1B6n :: (b -> c) -> (a -> b) -> [a] -> [c]
+functor2LawList g h ds_d1B6h :: (b -> c) -> (a -> b) -> [a] -> [c]
     (.) (fmap g) (fmap h) []
     ==> fmap ((.) g h) []
     (.) (fmap g) (fmap h) ((:) x xs)
     ==> fmap ((.) g h) ((:) x xs)
-functor1LawEither ds_d1B6g :: Either e a -> Either e a
+functor1LawEither ds_d1B6a :: Either e a -> Either e a
     fmap id (Left e)
     ==> Left e
     fmap id (Right a)
     ==> Right a
-functor2LawEither g h ds_d1B63 :: (b -> c) -> (a -> b) -> Either e a -> Either e c
+functor2LawEither g h ds_d1B5X :: (b -> c) -> (a -> b) -> Either e a -> Either e c
     (.) (fmap g) (fmap h) (Left e)
     ==> fmap ((.) g h) (Left e)
     (.) (fmap g) (fmap h) (Right a)
     ==> fmap ((.) g h) (Right a)
-functor1LawPair ds_d1B62 :: (s, a) -> (s, a)
+functor1LawPair ds_d1B5W :: (s, a) -> (s, a)
     fmap id ((,) s a)
     ==> (,) s a
-functor2LawPair g h ds_d1B61 :: (b -> c) -> (a -> b) -> (s, a) -> (s, c)
+functor2LawPair g h ds_d1B5V :: (b -> c) -> (a -> b) -> (s, a) -> (s, c)
     (.) (fmap g) (fmap h) ((,) s a)
     ==> fmap ((.) g h) ((,) s a)
 functor1LawArrow f :: (e -> a) -> e -> a
@@ -54,15 +54,15 @@ functor1LawArrow f :: (e -> a) -> e -> a
 functor2LawArrow g h f :: (b -> c) -> (a -> b) -> (e -> a) -> e -> c
     (.) (fmap g) (fmap h) f
     ==> fmap ((.) g h) f
-functor1LawCmps ds_d1B7o :: (Functor f, Functor g) => Cmps f g b -> Cmps f g b
-    fmap id ds_d1B7o
-    ==> ds_d1B7o
-functor2LawCmps h1 h2 ds_d1B78 :: (Functor f, Functor g) => (b -> c) -> (a -> b) -> Cmps f g a -> Cmps f g c
-    (.) (fmap h1) (fmap h2) ds_d1B78
-    ==> fmap ((.) h1 h2) ds_d1B78
-functor1LawState ds_d1B5P :: State s b -> State s b
-    fmap id ds_d1B5P
-    ==> ds_d1B5P
+functor1LawCmps ds_d1B7i :: (Functor f, Functor g) => Cmps f g b -> Cmps f g b
+    fmap id ds_d1B7i
+    ==> ds_d1B7i
+functor2LawCmps h1 h2 ds_d1B72 :: (Functor f, Functor g) => (b -> c) -> (a -> b) -> Cmps f g a -> Cmps f g c
+    (.) (fmap h1) (fmap h2) ds_d1B72
+    ==> fmap ((.) h1 h2) ds_d1B72
+functor1LawState ds_d1B5J :: State s b -> State s b
+    fmap id ds_d1B5J
+    ==> ds_d1B5J
 functor2LawState g h f :: (b -> c) -> (a -> b) -> (e -> a) -> e -> c
     (.) (fmap g) (fmap h) f
     ==> fmap ((.) g h) f

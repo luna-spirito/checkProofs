@@ -30,7 +30,7 @@ toNodes decls = map (\dc@(decl_id, cnvrs) -> (dc, decl_id, cnInfoStr cnvrs)) dec
     -- identifier is quoted in an annotation (e.g. @T.prop 'lemma1@)
     -- must be proved first, so its rule is registered.
     cnInfoStr :: [Conversion] -> [Id]
-    cnInfoStr = concatMap (mapMaybe findIdByName . annNameRefs . cn_ann)
+    cnInfoStr = concatMap (mapMaybe findIdByName . maybe [] annNameRefs . cn_ann)
     findIdByName nm = find (nameMatchesId nm) (map fst decls)
 
 

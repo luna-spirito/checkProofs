@@ -28,6 +28,7 @@ import GHC.Driver.Main (hscCompileCoreExpr)
 import GHC.Runtime.Interpreter (wormhole)
 import GHC.Settings.Config (cProjectVersion)
 import GHC.Core
+import GHC.Core.Map.Type (deBruijnize)
 import GHC.Core.Predicate ( isDictId )
 import GHC.Plugins hiding (L, getModule)
 import Control.Monad.IO.Class (MonadIO)
@@ -47,7 +48,7 @@ import Control.Monad (filterM)
 import Data.Maybe (maybeToList)
 import Data.Generics.Uniplate.Data (universe)
 import Data.Functor ((<&>))
-import Data.List (find, isPrefixOf, nubBy)
+import Data.List (find, isPrefixOf, nubBy, unsnoc)
 import Data.Function (on)
 import Unsafe.Coerce (unsafeCoerce)
 
@@ -56,6 +57,7 @@ import Kernel
     , alphaEq, postThm, prettyExpr
     , KernelST(..), KernelM
     , getStrById, inlineLets, FuncDef
+    , kernelBeta
     )
 import qualified Kernel (transThm, madePostulate)
 import AstInfo
@@ -298,9 +300,10 @@ resolveTactics st = do
   -- markers (T.qed is filtered out during collection, T.postulate is
   -- recognized at analysis time) are never compiled
   anns = nubBy ((==) `on` fst)
-    [ (prettyString (cn_ann cnvr), cn_ann cnvr)
+    [ (prettyString ann, ann)
     | (_, cnvrs) <- st_declconvrs st, cnvr <- cnvrs
-    , not (isPostulateAnn (cn_ann cnvr)) ]
+    , Just ann <- [cn_ann cnvr]
+    , not (isPostulateAnn ann) ]
 
   loadTactic :: (String, CoreExpr) -> IO (String, Either String Tactic)
   loadTactic (key, ann) =
@@ -332,11 +335,52 @@ collectConvrs (f_id, f_body) = case map getConvrs pairs_skip_lhe_qed of
     []      -> []
     convrs  -> [(f_id, convrs)]
   where
-  argAddInfo = [(argExpr, argComm) |
-    (App (App (App (Var exprName) _) argExpr) argComm) <- universe f_body,
-    "--." <- [getStrById exprName] ]
-  pairs  = zip argAddInfo (drop 1 argAddInfo)
-  pairs_skip_lhe_qed = filter (\((_, v_cmnt), _) -> not (isQedAnn v_cmnt)) pairs
+  -- The chain lines: every maximal @===@ spine is one chain (a decl
+  -- defined by pattern matching has one per clause, in source order),
+  -- read left to right; a line wrapped in @--.@ carries its tactic
+  -- annotation, a bare line gets 'Nothing'.  Unannotated lines are
+  -- real chain members here, not silently skipped gaps.
+  lines_
+    | null chain_roots = annotated_only
+    | otherwise = concatMap chainLines chain_roots
+  chain_roots
+    = [ e | e <- eqq_apps, not (or [ isSubtermOf e p | p <- eqq_apps ]) ]
+  eqq_apps = [ e | e <- universe f_body, isEqqApp e ]
+  isSubtermOf e p = any (eqStructure e) (drop 1 (universe p))
+  eqStructure a b = deBruijnize a == deBruijnize b
+  isEqqApp e = case collectArgs e of
+    (Var v, _) -> getStrById v == "==="
+    _          -> False
+  chainLines e
+    | isEqqApp e = case collectArgs e of
+        (Var _, _ : left : right : _) -> chainLines left ++ [toLine right]
+        _ -> []
+    | otherwise = [toLine e]
+  toLine e = case collectArgs e of
+    (Var v, _ : line : ann : _)
+      | getStrById v == "--." -> (dropTrailingAnn line, Just ann)
+    _ -> (dropTrailingAnn e, Nothing)
+  -- @--.@ is infixl 9 and @===@ is infixl 0, so on the final line of a
+  -- chain a trailing @line --. T@ wraps not the line but the last
+  -- argument of the line's application spine (@A === x *&* (cs --. T)@).
+  -- The annotation belongs to the whole line: rebuild it without the
+  -- wrapper.
+  dropTrailingAnn e = case collectArgs e of
+    (Var f, args) | getStrById f /= "--.", Just (args', last_arg) <- unsnoc args ->
+      case collectArgs last_arg of
+        (Var w, _ : inner : _ : _)
+          | getStrById w == "--."
+          -> dropTrailingAnn (foldl App (Var f) (args' ++ [inner]))
+        _ -> e
+    _ -> e
+  -- no @===@ spine: a statement-style chain of annotated lines only
+  annotated_only =
+    [ (argExpr, Just argComm)
+    | (App (App (App (Var exprName) _) argExpr) argComm) <- universe f_body
+    , "--." <- [getStrById exprName] ]
+  pairs  = zip lines_ (drop 1 lines_)
+  pairs_skip_lhe_qed =
+    filter (\((_, v_cmnt), _) -> not (maybe False isQedAnn v_cmnt)) pairs
   getConvrs ((lhe, c1), (rhe, _)) = Conversion lhe rhe c1
 ---- END COLLECTING AST STATE
 
@@ -372,13 +416,17 @@ isPostulateAnn = isTacticMarker "postulate"
 -- | Compact human name of a tactic annotation: the constructor
 -- applications of the @Tactic@ module, e.g. @reversed (prop)@. The
 -- quoted names are shown by the tactic scopes inside the conversion.
-ppAnn :: CoreExpr -> String
-ppAnn e = case collectArgs e of
+ppAnn :: Maybe CoreExpr -> String
+ppAnn Nothing  = "beta"
+ppAnn (Just e) = ppTactic e
+
+ppTactic :: CoreExpr -> String
+ppTactic e = case collectArgs e of
   (Var f, args) -> occNameString (getOccName f) ++ concatMap sub args
   _             -> "?"
   where
     sub (Type _) = ""
-    sub a | (Var g, _) <- collectArgs a, isTacticId g = " (" ++ ppAnn a ++ ")"
+    sub a | (Var g, _) <- collectArgs a, isTacticId g = " (" ++ ppTactic a ++ ")"
     sub _         = ""
     isTacticId g = maybe False ((== "Tactic") . moduleNameString . moduleName)
                      (nameModule_maybe (idName g))
@@ -476,22 +524,26 @@ analyzeConvrs Conversion{..} =
     m <- totalConvs
     withScopeC ("conv " ++ show n ++ "/" ++ show m ++ ": " ++ ppAnn cn_ann) $
       catchCtx n m $
-        if isPostulateAnn cn_ann
-          then return $ postThm cn_lhs cn_rhs
-          else do
-            tactic <- lookupTactic
-            mthm <- zoomKernel (tactic cn_lhs cn_rhs)
-            case mthm of
-              Nothing -> throwError $
-                "Tactic " ++ prettyString cn_ann ++ " gave no proof."
-              Just thm
-                | alphaEq (thmLeft thm) cn_lhs && alphaEq (thmRight thm) cn_rhs -> return thm
-                | otherwise -> throwError $
-                    "Tactic " ++ prettyString cn_ann ++ " returned a theorem about other terms:" ++
-                    "\n  proved: " ++ prettyExpr (thmLeft thm) ++
-                    "\n     and: " ++ prettyExpr (thmRight thm) ++
-                    "\n  but the conversion is: " ++ prettyExpr cn_lhs ++
-                    "\n                    ==: " ++ prettyExpr cn_rhs ++ "\n"
+        case cn_ann of
+          -- bare @a === b@: proved by the trusted normalizer, no
+          -- tactic involved; failing compare lands in the log
+          Nothing -> zoomKernel (kernelBeta cn_lhs cn_rhs)
+          Just ann
+            | isPostulateAnn ann -> return $ postThm cn_lhs cn_rhs
+            | otherwise -> do
+                tactic <- lookupTactic ann
+                mthm <- zoomKernel (tactic cn_lhs cn_rhs)
+                case mthm of
+                  Nothing -> throwError $
+                    "Tactic " ++ prettyString ann ++ " gave no proof."
+                  Just thm
+                    | alphaEq (thmLeft thm) cn_lhs && alphaEq (thmRight thm) cn_rhs -> return thm
+                    | otherwise -> throwError $
+                        "Tactic " ++ prettyString ann ++ " returned a theorem about other terms:" ++
+                        "\n  proved: " ++ prettyExpr (thmLeft thm) ++
+                        "\n     and: " ++ prettyExpr (thmRight thm) ++
+                        "\n  but the conversion is: " ++ prettyExpr cn_lhs ++
+                        "\n                    ==: " ++ prettyExpr cn_rhs ++ "\n"
   where
     -- the stack-trace header: every failing conversion reports where
     -- it sits (decl, position in the chain) and what was tried
@@ -507,12 +559,12 @@ analyzeConvrs Conversion{..} =
       return $ case m_decl of
         Nothing -> 0
         Just d  -> maybe 0 (length . snd) (find ((== d) . fst) decls)
-    lookupTactic = do
+    lookupTactic ann = do
       tactics <- gets st_tactics
-      case lookup (prettyString cn_ann) tactics of
+      case lookup (prettyString ann) tactics of
         Just (Right t) -> return t
         Just (Left err) -> throwError err
         Nothing -> throwError $
-          "Internal error. Tactic is not loaded: " ++ prettyString cn_ann
+          "Internal error. Tactic is not loaded: " ++ prettyString ann
 
 

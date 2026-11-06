@@ -462,7 +462,7 @@ lemmaML3'' :: a1 -> a2 -> a3 -> ((a1, a2), a3)
 lemmaML3'' = 
      (.) ((.) (,)) (,)            --. T.def '(.)
  === (\x -> (.) (,) ((,) x))      --. T.def '(.)
- === (\x -> \y -> (,) (x,y))      --. T.eta
+ === (\x -> \y -> (,) (x,y))
  === (\x -> \y -> \z -> ((x,y),z))
 
 lemmaML3''' :: a -> b -> c -> ((a, b), c)
@@ -516,8 +516,8 @@ uncurry ($) ((f *** g) p)  =  f (fst p) (g (snd p))
 -- apP ((g *** h) p) = g (fst p) (h (snd p))
 lem0 :: (c -> b -> d) -> (a -> b) -> (c, a) -> d
 lem0 g h p  = 
-     apP ((g *** h) p)           -- (***)
- === apP (g (fst p), h (snd p))  -- apP
+     apP ((g *** h) p)           --. T.def '(***)
+ === apP (g (fst p), h (snd p))  --. T.def 'apP
  === g (fst p) (h (snd p))
 
 {-
@@ -553,7 +553,7 @@ ap' (g <$> as) bs  ==  uncurry g <$> (as *&* bs)
 -}
 lem1 :: Monoidal f => (a -> b -> c) -> f a -> f b -> f c
 lem1 g as bs  = 
-     ap' (fmap g as) bs                     -- ap'
+     ap' (fmap g as) bs                     --. T.def 'ap'
  === fmap apP (fmap g as *&* bs)            --. T.prop 'f1 -- [f1]
  === fmap apP (fmap g as *&* fmap id bs)    --. T.prop 'ml4
  === fmap apP (fmap (g *** id) (as *&* bs)) --. T.prop 'f2 -- [f2]
@@ -564,7 +564,7 @@ ap' hs (g <$> as) == uncurry (. g) <$> (hs *&* as)
 -}
 lem2 :: Monoidal f => (a -> b) -> f (b -> c) -> f a -> f c
 lem2 g hs as  = 
-     ap' hs (fmap g as)                     -- ap'
+     ap' hs (fmap g as)                     --. T.def 'ap'
  === fmap apP (hs *&* fmap g as)            --. T.prop 'f1 -- [f1]
  === fmap apP (fmap id hs *&* fmap g as)    --. T.prop 'ml4
  === fmap apP (fmap (id *** g) (hs *&* as)) --. T.prop 'f2 -- [f2]
@@ -603,7 +603,7 @@ pure id <*> as = as
 -}
 appLaw1' :: Monoidal f => f a -> f a
 appLaw1' as = 
-     ap' (pure' id) as  -- [appLaw0]
+     ap' (pure' id) as  --. T.prop 'appLaw0
  === fmap id as         --. T.prop 'f2 --  [f1]
  === as 
 
@@ -621,7 +621,7 @@ uncurry ($) . (id *** const a) = ($ a) . fst
 -}
 lemmaAL2 :: p -> (p -> c, b) -> c
 lemmaAL2 a = 
-     uncurry (. const a)                       --. T.eta
+     uncurry (. const a)
  === uncurry (\f -> (. const a) f)             -- {section}
  === uncurry (\f -> f . const a)               --. T.def '(.)
  === uncurry (\f -> \x -> f (const a x))       --. T.def 'const
@@ -697,7 +697,7 @@ rLemma =
  === (\((g,h),a) -> uncurry (. apP) (g,(h,a)))                 --. T.def 'uncurry
  === (\((g,h),a) -> (. apP) g (h,a))                           -- {section}
  === (\((g,h),a) -> (g . apP) (h,a))                           --. T.def '(.)
- === (\((g,h),a) -> g (apP (h,a)))                             -- apP
+ === (\((g,h),a) -> g (apP (h,a)))                             --. T.def 'apP
  === \((g,h),a) -> g (h a)
 {- RL-LEMMA
 uncurry (uncurry (.))  =  uncurry (. uncurry ($)) . l2r
@@ -718,7 +718,7 @@ appLaw4' gs hs as =
  === fmap (uncurry (. apP) . l2r) ((gs *&* hs) *&* as)      --. T.prop 'f2 -- [f2]
  === fmap (uncurry (. apP)) (fmap l2r ((gs *&* hs) *&* as)) --. T.prop 'ml3'
  === fmap (uncurry (. apP)) (gs *&* (hs *&* as))            --. T.prop 'lem2
- === ap' gs (fmap apP (hs *&* as))                          -- ap'
+ === ap' gs (fmap apP (hs *&* as))                          --. T.reversed (T.def 'ap')
  ===ap' gs (ap' hs as)
 
 -- AAAAAA-}

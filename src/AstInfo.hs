@@ -72,8 +72,10 @@ annNameRefs = mapMaybe nameRefFromCore . universe
 --
 -- * the left-hand side expression
 -- * the right-hand side expression
--- * the tactic annotation itself: the desugared Core expression of
---   type 'Tactic.Tactic' that 'CheckProofs' compiles and runs
+-- * the tactic annotation, if the chain line carried one: the
+-- desugared Core expression of type 'Tactic.Tactic' that
+-- 'CheckProofs' compiles and runs.  @Nothing@ marks a bare @a === b@
+-- step, proved by the trusted normalizer.
 data Conversion = Conversion {
   -- | Left-hand side expression.
   cn_lhs  :: CoreExpr,
@@ -82,7 +84,7 @@ data Conversion = Conversion {
   cn_rhs  :: CoreExpr,
 
   -- | Tactic annotation: desugared expression of type @Tactic@.
-  cn_ann  :: CoreExpr
+  cn_ann  :: Maybe CoreExpr
 }
 
 -- | All conversions associated with a declaration identifier.
