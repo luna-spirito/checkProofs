@@ -103,7 +103,12 @@ data PostlDef = PostlDef {
   pstl_fid    :: Id,
 
   -- | The created Core rewrite rule.
-  pstl_rule   :: CoreRule
+  pstl_rule   :: CoreRule,
+
+  -- | The sides the rule rewrites, kept so the kernel can
+  -- re-abstract them ('funextClosedPstl').
+  pstl_lhs    :: CoreExpr,
+  pstl_rhs    :: CoreExpr
 }
 
 instance Outputable PostlDef where
@@ -370,6 +375,11 @@ data Pf
     -- ^ @plugCtx ctx site@ equals the class-method resolution at @site@
   | EtaAt Ctx CoreExpr
     -- ^ @plugCtx ctx site@ equals the eta-contraction of @site@
+  | ExtRuleAt Ctx CoreExpr PostlDef
+    -- ^ @plugCtx ctx site@ equals the /funext closure/ of the
+    -- registered rule fired at @site@: from a pointwise rule
+    -- @L v1 .. vn = R v1 .. vn@ the kernel derives @F = G@ between
+    -- the eta-collapsed sides and rewrites @F@ to @G@ at @site@
 
 -- | Kernel proof term: how a theorem was derived.
 data Prf
@@ -421,6 +431,15 @@ kernelStep src proposed target =
           checkRegistered pstl
           lookup_expr <- substRule [pstl] site
           simpl_expr <- simplifyOptFunc (plugCtx ctx lookup_expr)
+          return (plugCtx ctx site, simpl_expr)
+
+      ExtRuleAt ctx site pstl ->
+        withScope ("ExtRuleAt " ++ prettyString (pstl_id pstl)) $
+        do
+          checkRegistered pstl
+          ext_pstl    <- funextClosedPstl pstl
+          lookup_expr <- substRule [ext_pstl] site
+          simpl_expr  <- simplifyOptFunc (plugCtx ctx lookup_expr)
           return (plugCtx ctx site, simpl_expr)
 
       InstAt ctx site ->
@@ -650,6 +669,78 @@ substRule pstls expr =
     leftoverArgs ap_ru = drop (ruleArity ap_ru) $ snd (collectArgs expr)
 
 
+---- FUNEXT CLOSURE (trusted)
+-- | Peel eta layers, innermost first: @\v -> H .. v@ with @v@ not
+-- free in the rest becomes @H ..@. Stops at the first binder that
+-- cannot be peeled. Trusted: eta is a semantic principle the kernel
+-- already commits to ('EtaAt').
+etaCollapse :: CoreExpr -> CoreExpr
+etaCollapse (Lam b body)
+  | (h, args)  <- collectArgs body'
+  , not (null args)
+  , Var b      <- last args
+  , not (b `elemVarSet` foldr (unionVarSet . exprFreeVars) emptyVarSet (h : init args))
+  = etaCollapse (mkCoreApps h (init args))
+  where
+    body' = etaCollapse body
+etaCollapse e = e
+
+-- | Is the expression exactly the given variable?
+isVarOf :: Id -> CoreExpr -> Bool
+isVarOf b (Var v) = b == v
+isVarOf _ _       = False
+
+-- | The funext closure of a registered rule: from a pointwise rule
+-- @L v1 .. vn = R v1 .. vn@ (the trailing arguments of both sides are
+-- exactly the value binders of the rule) build the rule @F = G@
+-- between the eta-collapsed sides @F = λv1..vn. L@, @G = λv1..vn. R@.
+-- Extensionality is a semantic principle of the same standing as
+-- eta, so the derivation stays trusted; its applicability condition
+-- is checked here. The derived rule is never registered: it only
+-- fires inside an 'ExtRuleAt' step of this same postulate.
+funextClosedPstl :: PostlDef -> KernelM PostlDef
+funextClosedPstl pstl =
+  case pstl_rule pstl of
+    Rule{ru_bndrs = ru_bndrs} -> do
+      let val_bndrs = filter (\b -> not (isTyVar b) && not (isDictId b)) ru_bndrs
+          appliedToBinders e =
+            let (_, args) = collectArgs e
+                trailing  = drop (length args - length val_bndrs) args
+            in  length args >= length val_bndrs
+                && and (zipWith isVarOf val_bndrs trailing)
+          f = etaCollapse (mkLams val_bndrs (pstl_lhs pstl))
+          g = etaCollapse (mkLams val_bndrs (pstl_rhs pstl))
+          kept_bndrs = filter (`notElem` val_bndrs) ru_bndrs
+          -- A rule binds only what its own template mentions: a kept
+          -- binder absent from a side's argument list would survive a
+          -- match un-instantiated, keeping the declaration's own
+          -- binder in the rewrite result. Casts and binder types do
+          -- not count: the matcher does not instantiate them.
+          inTemplate b e = let (_, args) = collectArgs e in any (occursIn b) args
+          occursIn b (Var v)   = b == v
+          occursIn b (Type t)  = b `elemVarSet` tyCoVarsOfType t
+          occursIn b (App f a) = occursIn b f || occursIn b a
+          occursIn b (Lam _ e) = occursIn b e
+          occursIn b (Tick _ e) = occursIn b e
+          occursIn b (Let (NonRec _ r) e) = occursIn b r || occursIn b e
+          occursIn b (Case s _ _ alts) = occursIn b s || any (\(Alt _ _ r) -> occursIn b r) alts
+          occursIn _ _ = False
+          notApplicable = "Rule `" ++ prettyString (pstl_id pstl) ++ "` is not extensionally applicable."
+      if appliedToBinders (pstl_lhs pstl) && appliedToBinders (pstl_rhs pstl)
+        then case filter (\b -> not (inTemplate b f && inTemplate b g)) kept_bndrs of
+          (b:_) -> throwError $ notApplicable ++
+            "\nThe rule binder `" ++ prettyString b ++ "` does not occur on both sides of the equation.\n"
+          [] -> do
+            hscEnv <- gets st_hscenv
+            case mkRulePstl hscEnv (pstl_id pstl) kept_bndrs f g of
+              Just ext_pstl -> return ext_pstl
+              Nothing -> throwError $ notApplicable ++ "\nThe eta-closed side must be a function application.\n"
+        else throwError $ notApplicable ++ "\nBoth ends of the chain must apply all value arguments of the lemma.\n"
+    _ -> throwError $
+      "Rule `" ++ prettyString (pstl_id pstl) ++ "` is not extensionally applicable." ++
+      "\nNot a plain rewrite rule.\n"
+
+
 ---- POSTULATE REGISTRY
 -- | Helper creating PostlDef
 mkRulePstl :: HscEnv -> Id -> [CoreBndr] -> CoreExpr -> CoreExpr -> Maybe PostlDef
@@ -659,7 +750,7 @@ mkRulePstl hscEnv pstl_id pstl_binds pstl_lhs pstl_rhs =
         _       -> Nothing
   where
     (lhs_func, lhs_args) = collectArgs pstl_lhs
-    mkRuleHelper lhs_f_name f_id = PostlDef pstl_id f_infoId rule
+    mkRuleHelper lhs_f_name f_id = PostlDef pstl_id f_infoId rule pstl_lhs pstl_rhs
       where
         rule = mkRule
           (getModule hscEnv)

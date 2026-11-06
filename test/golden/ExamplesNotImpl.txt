@@ -1,8 +1,8 @@
 ANALYZING FILE: examples/ExamplesNotImpl.hs
 
-app0LawCmps g ds_dOuf :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
-    (<*>) (pure g) ds_dOuf
-    ==> fmap g ds_dOuf
+app0LawCmps g ds_dOw3 :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
+    (<*>) (pure g) ds_dOw3
+    ==> fmap g ds_dOw3
     error: conversion 3/9 of 'app0LawCmps' (tactic reversed (prop)) failed:
            Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
            └─ decl app0LawCmps (9 conversions)
@@ -13,7 +13,7 @@ app0LawCmps g ds_dOuf :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g 
               │     ├─ !! Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
               │     ├─ firstDiff result:
               │     │  cntr_expr:
-              │     │  (<*>) (fmap (<*>) (pure (pure g))) (ds_dOuf)
+              │     │  (<*>) (fmap (<*>) (pure (pure g))) (ds_dOw3)
               │     │  expr:
               │     │  (<*>) (pure (<*>)) (pure (pure g))
               │     └─ Get diff:
@@ -32,9 +32,9 @@ app0LawCmps g ds_dOuf :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g 
               │     │  └─ Try simplifyOptFunc n=0
               │     ├─ firstDiff result:
               │     │  cntr_expr:
-              │     │  (<*>) (fmap (<*>) (pure (pure g))) (ds_dOuf)
+              │     │  (<*>) (fmap (<*>) (pure (pure g))) (ds_dOw3)
               │     │  expr:
-              │     │  (<*>) (pure (pure g)) ds_dOuf
+              │     │  (<*>) (pure (pure g)) ds_dOw3
               │     └─ Get diff:
               │          cntr_expr: (<*>)
               │               expr: (<*>)
@@ -51,15 +51,15 @@ app0LawCmps g ds_dOuf :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g 
                     │  └─ Try simplifyOptFunc n=0
                     ├─ firstDiff result:
                     │  cntr_expr:
-                    │  (<*>) (pure (pure g)) ds_dOuf
+                    │  (<*>) (pure (pure g)) ds_dOw3
                     │  expr:
                     │  pure g
                     └─ Get diff:
                          cntr_expr: pure
                               expr: pure
-app2LawCmps ds_dOuw a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
-    (<*>) ds_dOuw (pure a)
-    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_dOuw
+app2LawCmps ds_dOwk a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
+    (<*>) ds_dOwk (pure a)
+    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_dOwk
     error: conversion 3/16 of 'app2LawCmps' (tactic reversed (prop)) failed:
            Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
            └─ decl app2LawCmps (16 conversions)
@@ -70,9 +70,9 @@ app2LawCmps ds_dOuw a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> 
               │     ├─ !! Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
               │     ├─ firstDiff result:
               │     │  cntr_expr:
-              │     │  (<*>) (fmap (<*>) (ds_dOuw)) (pure (pure a))
+              │     │  (<*>) (fmap (<*>) (ds_dOwk)) (pure (pure a))
               │     │  expr:
-              │     │  (<*>) (pure (<*>)) (ds_dOuw)
+              │     │  (<*>) (pure (<*>)) (ds_dOwk)
               │     └─ Get diff:
               │          cntr_expr: fmap
               │               expr: (<*>)
@@ -89,9 +89,9 @@ app2LawCmps ds_dOuw a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> 
               │     │  └─ Try simplifyOptFunc n=0
               │     ├─ firstDiff result:
               │     │  cntr_expr:
-              │     │  (<*>) (fmap (<*>) (ds_dOuw)) (pure (pure a))
+              │     │  (<*>) (fmap (<*>) (ds_dOwk)) (pure (pure a))
               │     │  expr:
-              │     │  (<*>) ds_dOuw (pure (pure a))
+              │     │  (<*>) ds_dOwk (pure (pure a))
               │     └─ Get diff:
               │          cntr_expr: (<*>)
               │               expr: (<*>)
@@ -108,7 +108,7 @@ app2LawCmps ds_dOuw a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> 
                     │  └─ Try simplifyOptFunc n=0
                     ├─ firstDiff result:
                     │  cntr_expr:
-                    │  (<*>) ds_dOuw (pure (pure a))
+                    │  (<*>) ds_dOwk (pure (pure a))
                     │  expr:
                     │  pure a
                     └─ Get diff:
@@ -251,9 +251,9 @@ lemma0 hs gs as :: Applicative f => f (b -> c) -> f (a -> b) -> f a -> f c
                     └─ Get diff:
                          cntr_expr: (.)
                               expr: (.)
-app4LawCmps ds_dOv8 ds_dOv9 ds_dOva :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
-    (<*>) ((<*>) ((<*>) (pure (.)) ds_dOv8) ds_dOv9) ds_dOva
-    ==> (<*>) ds_dOv8 ((<*>) ds_dOv9 ds_dOva)
+app4LawCmps ds_dOwW ds_dOwX ds_dOwY :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
+    (<*>) ((<*>) ((<*>) (pure (.)) ds_dOwW) ds_dOwX) ds_dOwY
+    ==> (<*>) ds_dOwW ((<*>) ds_dOwX ds_dOwY)
     error: conversion 3/34 of 'app4LawCmps' (tactic prop) failed:
            Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
            └─ decl app4LawCmps (34 conversions)
@@ -264,7 +264,7 @@ app4LawCmps ds_dOv8 ds_dOv9 ds_dOva :: (Applicative f, Applicative g) => Cmps f 
               │     ├─ !! Unexpected postulate. Not found match with comment `ExampleNotImpl.a0`
               │     ├─ firstDiff result:
               │     │  cntr_expr:
-              │     │  (<*>) ((<*>) ((<*>) ((<*>) (pure (<*>)) (pure (pure (.)))) (ds_dOv8)) ds_dOv9) ds_dOva
+              │     │  (<*>) ((<*>) ((<*>) ((<*>) (pure (<*>)) (pure (pure (.)))) (ds_dOwW)) ds_dOwX) ds_dOwY
               │     │  expr:
               │     │  fmap (<*>) (pure (pure (.)))
               │     └─ Get diff:
@@ -283,9 +283,9 @@ app4LawCmps ds_dOv8 ds_dOv9 ds_dOva :: (Applicative f, Applicative g) => Cmps f 
               │     │  └─ Try simplifyOptFunc n=0
               │     ├─ firstDiff result:
               │     │  cntr_expr:
-              │     │  (<*>) ((<*>) ((<*>) (fmap (<*>) (pure (pure (.)))) (ds_dOv8)) ds_dOv9) ds_dOva
+              │     │  (<*>) ((<*>) ((<*>) (fmap (<*>) (pure (pure (.)))) (ds_dOwW)) ds_dOwX) ds_dOwY
               │     │  expr:
-              │     │  (<*>) (pure (pure (.))) ds_dOv8
+              │     │  (<*>) (pure (pure (.))) ds_dOwW
               │     └─ Get diff:
               │          cntr_expr: (<*>)
               │               expr: (<*>)
@@ -302,13 +302,13 @@ app4LawCmps ds_dOv8 ds_dOv9 ds_dOva :: (Applicative f, Applicative g) => Cmps f 
                     │  └─ Try simplifyOptFunc n=0
                     ├─ firstDiff result:
                     │  cntr_expr:
-                    │  (<*>) ((<*>) ((<*>) (pure (pure (.))) ds_dOv8) ds_dOv9) ds_dOva
+                    │  (<*>) ((<*>) ((<*>) (pure (pure (.))) ds_dOwW) ds_dOwX) ds_dOwY
                     │  expr:
                     │  pure (.)
                     └─ Get diff:
                          cntr_expr: pure
                               expr: pure
-functor1LawState ds_dOtP :: State s b -> State s b
-    fmap id ds_dOtP
-    ==> ds_dOtP
+functor1LawState ds_dOvD :: State s b -> State s b
+    fmap id ds_dOvD
+    ==> ds_dOvD
 proved: 1, failed: 5

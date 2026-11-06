@@ -27,40 +27,40 @@ fmapFREE fm g h :: Functor f => (forall a1 b1. (a1 -> b1) -> f a1 -> f b1) -> (b
 f2fromf1 g h :: Functor f => (b -> c) -> (a -> b) -> f a -> f c
     (.) (fmap g) (fmap h)
     ==> fmap ((.) g h)
-functor1LawMaybe ds_diB5 :: Maybe a -> Maybe a
+functor1LawMaybe ds_diBx :: Maybe a -> Maybe a
     fmap id Nothing
     ==> Nothing
     fmap id (Just a)
     ==> Just a
-functor2LawMaybe g h ds_diAX :: (b -> c) -> (a -> b) -> Maybe a -> Maybe c
+functor2LawMaybe g h ds_diBp :: (b -> c) -> (a -> b) -> Maybe a -> Maybe c
     (.) (fmap g) (fmap h) Nothing
     ==> fmap ((.) g h) Nothing
     (.) (fmap g) (fmap h) (Just a)
     ==> fmap ((.) g h) (Just a)
-functor1LawList ds_diAM :: [a] -> [a]
+functor1LawList ds_diBe :: [a] -> [a]
     fmap id []
     ==> []
     fmap id ((:) x xs)
     ==> (:) x xs
-functor2LawList g h ds_diAt :: (b -> c) -> (a -> b) -> [a] -> [c]
+functor2LawList g h ds_diAV :: (b -> c) -> (a -> b) -> [a] -> [c]
     (.) (fmap g) (fmap h) []
     ==> fmap ((.) g h) []
     (.) (fmap g) (fmap h) ((:) x xs)
     ==> fmap ((.) g h) ((:) x xs)
-functor1LawEither ds_diAm :: Either e a -> Either e a
+functor1LawEither ds_diAO :: Either e a -> Either e a
     fmap id (Left e)
     ==> Left e
     fmap id (Right a)
     ==> Right a
-functor2LawEither g h ds_diA9 :: (b -> c) -> (a -> b) -> Either e a -> Either e c
+functor2LawEither g h ds_diAB :: (b -> c) -> (a -> b) -> Either e a -> Either e c
     (.) (fmap g) (fmap h) (Left e)
     ==> fmap ((.) g h) (Left e)
     (.) (fmap g) (fmap h) (Right a)
     ==> fmap ((.) g h) (Right a)
-functor1LawPair ds_diA8 :: (s, a) -> (s, a)
+functor1LawPair ds_diAA :: (s, a) -> (s, a)
     fmap id ((,) s a)
     ==> (,) s a
-functor2LawPair g h ds_diA7 :: (b -> c) -> (a -> b) -> (s, a) -> (s, c)
+functor2LawPair g h ds_diAz :: (b -> c) -> (a -> b) -> (s, a) -> (s, c)
     (.) (fmap g) (fmap h) ((,) s a)
     ==> fmap ((.) g h) ((,) s a)
 functor1LawArrow f :: (e -> a) -> e -> a
@@ -69,12 +69,12 @@ functor1LawArrow f :: (e -> a) -> e -> a
 functor2LawArrow g h f :: (b -> c) -> (a -> b) -> (e -> a) -> e -> c
     (.) (fmap g) (fmap h) f
     ==> fmap ((.) g h) f
-functor1LawCmps ds_diBu :: (Functor f, Functor g) => Cmps f g b -> Cmps f g b
-    fmap id ds_diBu
-    ==> ds_diBu
-functor2LawCmps h1 h2 ds_diBe :: (Functor f, Functor g) => (b -> c) -> (a -> b) -> Cmps f g a -> Cmps f g c
-    (.) (fmap h1) (fmap h2) ds_diBe
-    ==> fmap ((.) h1 h2) ds_diBe
+functor1LawCmps ds_diBW :: (Functor f, Functor g) => Cmps f g b -> Cmps f g b
+    fmap id ds_diBW
+    ==> ds_diBW
+functor2LawCmps h1 h2 ds_diBG :: (Functor f, Functor g) => (b -> c) -> (a -> b) -> Cmps f g a -> Cmps f g c
+    (.) (fmap h1) (fmap h2) ds_diBG
+    ==> fmap ((.) h1 h2) ds_diBG
 functor2LawState g h f :: (b -> c) -> (a -> b) -> (e -> a) -> e -> c
     (.) (fmap g) (fmap h) f
     ==> fmap ((.) g h) f
@@ -114,12 +114,12 @@ lemma_JJ2J f x :: (a -> b) -> a -> Maybe b
 ap2LawMaybe g x :: (a -> b) -> a -> Maybe b
     (<*>) (pure g) (pure x)
     ==> pure (g x)
-ap3LawMaybe ds_diz5 x :: Maybe (a -> b) -> a -> Maybe b
+ap3LawMaybe ds_dizx x :: Maybe (a -> b) -> a -> Maybe b
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) Nothing
     ==> (<*>) Nothing (pure x)
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Just f)
     ==> (<*>) (Just f) (pure x)
-ap4LawMaybe ds_dizg gs zs :: Maybe (b -> c) -> Maybe (a -> b) -> Maybe a -> Maybe c
+ap4LawMaybe ds_dizI gs zs :: Maybe (b -> c) -> Maybe (a -> b) -> Maybe a -> Maybe c
     (<*>) ((<*>) ((<*>) (pure (.)) Nothing) gs) zs
     ==> (<*>) Nothing ((<*>) gs zs)
     (<*>) ((<*>) ((<*>) (pure (.)) (Just f)) (Just g)) (Just z)
@@ -136,12 +136,12 @@ lemma_JJ2J_eth f x :: (a -> b) -> a -> Either e b
 ap2LawEither g x :: (a -> b) -> a -> Either e b
     (<*>) (pure g) (pure x)
     ==> pure (g x)
-ap3LawEither ds_diy5 x :: Either e (a -> b) -> a -> Either e b
+ap3LawEither ds_diyx x :: Either e (a -> b) -> a -> Either e b
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Left e)
     ==> (<*>) (Left e) (pure x)
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Right f)
     ==> (<*>) (Right f) (pure x)
-ap4LawEither ds_diyl gs zs :: Either e (b -> c) -> Either e (a -> b) -> Either e a -> Either e c
+ap4LawEither ds_diyN gs zs :: Either e (b -> c) -> Either e (a -> b) -> Either e a -> Either e c
     (<*>) ((<*>) ((<*>) (pure (.)) (Left e)) gs) zs
     ==> (<*>) (Left e) ((<*>) gs zs)
     (<*>) ((<*>) ((<*>) (pure (.)) (Right f)) (Right g)) (Right z)
@@ -221,12 +221,12 @@ mjfr3 x3s :: Monad m => m (m (m a)) -> m a
 monad1LawMaybe a k :: a -> (a -> Maybe b) -> Maybe b
     (>>=) (return a) k
     ==> k a
-monad2LawMaybe ds_diwx :: Maybe a -> Maybe a
+monad2LawMaybe ds_diwZ :: Maybe a -> Maybe a
     (>>=) Nothing return
     ==> Nothing
     (>>=) (Just a) return
     ==> Just a
-monad3LawMaybe ds_diwu k k' :: Maybe a -> (a -> Maybe b) -> (b -> Maybe c) -> Maybe c
+monad3LawMaybe ds_diwW k k' :: Maybe a -> (a -> Maybe b) -> (b -> Maybe c) -> Maybe c
     (>>=) Nothing (\ x -> (>>=) (k x) k')
     ==> (>>=) ((>>=) Nothing k) k'
     (>>=) (Just a) (\ x -> (>>=) (k x) k')
@@ -243,12 +243,12 @@ monad3LawArrow f k k' :: (d -> a) -> (a -> d -> b) -> (b -> d -> c) -> d -> c
 monad1LawEither a k :: a -> (a -> Either e b) -> Either e b
     (>>=) (return a) k
     ==> k a
-monad2LawEither ds_diwn :: Either e b -> Either e b
+monad2LawEither ds_diwP :: Either e b -> Either e b
     (>>=) (Left e) return
     ==> Left e
     (>>=) (Right a) return
     ==> Right a
-monad3LawEither ds_diwf k k' :: Either e a -> (a -> Either e b) -> (b -> Either e c) -> Either e c
+monad3LawEither ds_diwH k k' :: Either e a -> (a -> Either e b) -> (b -> Either e c) -> Either e c
     (>>=) (Left e) (\ x -> (>>=) (k x) k')
     ==> (>>=) ((>>=) (Left e) k) k'
     (>>=) (Right a) (\ x -> (>>=) (k x) k')

@@ -10,9 +10,9 @@ exactly those endpoints. The checker ("CheckProofs") verifies the
 endpoints, so a tactic — standard or user-defined — cannot substitute
 an unrelated equation; it can only make a proof fail.
 
-The standard tactics ('def', 'prop', 'inst', 'eta', 'beta', 'defRec')
-are ordinary 'Tactic' values built on the trusted kernel API, exactly
-like the tactics a proof module defines itself.
+The standard tactics ('def', 'prop', 'extProp', 'inst', 'eta', 'beta',
+'defRec') are ordinary 'Tactic' values built on the trusted kernel API,
+exactly like the tactics a proof module defines itself.
 -}
 module Tactic
   ( -- * The tactic type
@@ -24,7 +24,7 @@ module Tactic
     -- * Chain markers
   , qed, postulate
     -- * Standard tactics
-  , def, defRec, prop, inst, beta, eta, reversed, tryBothWays
+  , def, defRec, prop, extProp, inst, beta, eta, reversed, tryBothWays
     -- * Site selection helpers
   , firstDiff, nAppearance
   ) where
@@ -162,17 +162,39 @@ defOne comment n expr control = withScope ("def '" ++ nrOcc comment) $ do
 propOne :: NameRef -> Tactic
 propOne comment expr control = withScope ("prop '" ++ nrOcc comment) $ do
   (diff_expr, ctx) <- firstDiff control expr
-  postl_defs       <- gets st_postldefs
-  let matchedPstls  = filter (nameMatchesId comment . pstl_id) postl_defs
-  pstl <- case matchedPstls of
-    [pstl] -> return pstl
-    (_:_)  -> throwError $ "Unexpected postulate. Found more than one matched with comment `" ++ show comment ++ "`"
-    []     -> throwError $ "Unexpected postulate. Not found match with comment `"             ++ show comment ++ "`"
-
+  pstl             <- lookupPostl comment
   case collectArgs diff_expr of
     (Var _, _) -> return ()
     _          -> throwError "Not implemented: postl diff not var."
   Just <$> kernelStep expr (RuleAt ctx diff_expr pstl) control
+
+-- | Fire a previously proved lemma /as a function equation/ at the
+-- first difference between the lines. The kernel closes the lemma
+-- over its value arguments (funext + eta), so the rewrite fires
+-- where 'prop' cannot: at the bare function, e.g. under 'pure',
+-- 'fmap' or an operator spine. Mirror with 'reversed'.
+extProp :: TH.Name -> Tactic
+extProp nm = extPropOne (nameRef nm)
+
+extPropOne :: NameRef -> Tactic
+extPropOne comment expr control = withScope ("extProp '" ++ nrOcc comment) $ do
+  (diff_expr, ctx) <- firstDiff control expr
+  pstl             <- lookupPostl comment
+  case collectArgs diff_expr of
+    (Var _, _) -> return ()
+    _          -> throwError "Not implemented: postl diff not var."
+  Just <$> kernelStep expr (ExtRuleAt ctx diff_expr pstl) control
+
+-- | The registered postulate matching a quoted lemma name; the name
+-- must resolve to exactly one.
+lookupPostl :: NameRef -> KernelM PostlDef
+lookupPostl comment = do
+  postl_defs      <- gets st_postldefs
+  let matchedPstls = filter (nameMatchesId comment . pstl_id) postl_defs
+  case matchedPstls of
+    [pstl] -> return pstl
+    (_:_)  -> throwError $ "Unexpected postulate. Found more than one matched with comment `" ++ show comment ++ "`"
+    []     -> throwError $ "Unexpected postulate. Not found match with comment `"             ++ show comment ++ "`"
 
 instOne :: NameRef -> Tactic
 instOne comment expr control = withScope ("inst '" ++ nrOcc comment) $ do
