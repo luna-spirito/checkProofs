@@ -20,7 +20,7 @@ monad2LawArrow_wrongDef :: (a -> a) -> (a -> a)
 monad2LawArrow_wrongDef f =
      (f >>= return)           --. T.inst '(>>=)
  === (\r -> return  (f r) r)  --. T.inst 'return
- === (\r -> myConst (f r) r)  --. T.def 'myConst
+ === (\r -> const (f r) r)    --. T.def 'const
  === (\r -> f r)              --. T.eta
  === f                        --. T.qed
 
@@ -35,6 +35,14 @@ g >=>.. h = joi . fmap h . g
 
 -- Постулаты для fish2_skipStep (в ProofsMonad2 mjfr2 тоже постулат,
 -- composeLeftNeutral доказывается)
+composeAssoc :: (b -> c) -> (a1 -> b) -> (a -> a1) -> a -> c
+composeAssoc f g h =
+     (.) f ((.) g h)             --. T.def '(.)
+ === (\x -> f ((.) g h x))       --. T.def '(.)
+ === (\x -> f (g (h x)))         --. T.reversed (T.def '(.))
+ === (\x -> ((.) f g) (h x))     --. T.reversed (T.def '(.))
+ === (.) ((.) f g) h
+
 mjfr2 :: AltMonad m => m a -> m a
 mjfr2 =
      (joi . fmap ret) --. T.postulate
@@ -47,9 +55,9 @@ composeLeftNeutral f =
 
 fish2_skipStep :: AltMonad m => (a -> m b) -> a -> m b
 fish2_skipStep k = 
-     (k >=>.. ret)          --. T.def '(>=>..)
---   (joi . fmap ret . k)   --. T.prop 'composeAssoc
- === ((joi . fmap ret) . k) --. T.prop 'mjfr2
+     (k >=>.. ret)             --. T.def '(>=>..)
+ === (joi . (fmap ret . k))    --. T.prop 'composeAssoc
+ === ((joi . fmap ret) . k)    --. T.prop 'mjfr2
  === (id . k)               --. T.prop 'composeLeftNeutral
  === k                      --. T.qed
 

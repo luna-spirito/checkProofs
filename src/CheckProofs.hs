@@ -374,21 +374,22 @@ collectConvrs (f_id, f_body) = case map getConvrs pairs_skip_lhe_qed of
     | otherwise = [toLine e]
   toLine e = case collectArgs e of
     (Var v, _ : line : ann : _)
-      | getStrById v == "--." -> (dropTrailingAnn line, Just ann)
-    _ -> (dropTrailingAnn e, Nothing)
+      | getStrById v == "--." -> (fst (stripTrailingAnn line), Just ann)
+    _ -> stripTrailingAnn e
   -- @--.@ is infixl 9 and @===@ is infixl 0, so on the final line of a
   -- chain a trailing @line --. T@ wraps not the line but the last
   -- argument of the line's application spine (@A === x *&* (cs --. T)@).
   -- The annotation belongs to the whole line: rebuild it without the
-  -- wrapper.
-  dropTrailingAnn e = case collectArgs e of
+  -- wrapper and keep the annotation.
+  stripTrailingAnn e = case collectArgs e of
     (Var f, args) | getStrById f /= "--.", Just (args', last_arg) <- unsnoc args ->
       case collectArgs last_arg of
-        (Var w, _ : inner : _ : _)
+        (Var w, _ : inner : ann : _)
           | getStrById w == "--."
-          -> dropTrailingAnn (foldl App (Var f) (args' ++ [inner]))
-        _ -> e
-    _ -> e
+          -> (dropTrailingAnn (foldl App (Var f) (args' ++ [inner])), Just ann)
+        _ -> (e, Nothing)
+    _ -> (e, Nothing)
+  dropTrailingAnn = fst . stripTrailingAnn
   -- no @===@ spine: a statement-style chain of annotated lines only
   annotated_only =
     [ (argExpr, Just argComm)

@@ -6,12 +6,10 @@ import ProofBase
 import Tactic qualified as T
 -- import Compose (composeAssoc, composeLeftNeutral)  -- Нужно только для пруфчекенга, живет в комментариях
 -- import ProofsFunctor
-import ProofsApplicative (f1, f2, a0, a1, a2, a3, a4)
+import ProofsApplicative (f1, f2, a0, a1, a2, a3, a4, Functor(..), Applicative(..))
 
-import Control.Applicative
-import  Control.Monad.State.Lazy
-import Data.Functor --(($>),(<$))
-import Prelude hiding ((.), id, ($), const, flip, fst, snd, uncurry)
+import Control.Applicative (ZipList(..))
+import Prelude hiding ((.), id, ($), const, flip, fst, snd, uncurry, Functor(..), Applicative(..))
 
 
 --------
@@ -22,8 +20,18 @@ snd :: (a, b) -> b
 snd (_,b) = b
 
 uncurry :: (a -> b -> c) -> (a, b) -> c
-uncurry f (x, y)            =  f x y
+uncurry f p                 =  f (fst p) (snd p)
 --------
+
+-- Functor из ProofsApplicative (остальные типы — инстансы самого ProofsApplicative)
+instance Functor [] where
+  fmap = map
+
+instance Functor ZipList where
+  fmap f (ZipList xs) = ZipList (map f xs)
+
+instance Monoid w => Functor ((,) w) where
+  fmap g (x, y) = (x, g y)
 
 
 
@@ -200,7 +208,8 @@ ml3 as bs cs =
 
 ml3' :: Monoidal f => f a -> f b -> f c -> f (a, (b, c))
 ml3' as bs cs =
-    (as *&* (bs *&* cs))                      --. T.prop 'f1 -- [f1]
+    (as *&* (bs *&* cs))                      --. T.reversed (T.def 'id) -- [f1]
+ === id (as *&* (bs *&* cs))                  --. T.reversed (T.prop 'f1)
  === fmap id (as *&* (bs *&* cs))             --. T.prop 'isoTriple'
  === fmap (l2r . r2l) (as *&* (bs *&* cs))    --. T.prop 'f2 -- [f2]
  === fmap l2r (fmap r2l (as *&* (bs *&* cs))) --. T.prop 'ml3
@@ -222,19 +231,20 @@ fmap (\(x, y) -> (g x, h y)) (as *&* bs) = fmap g as *&* fmap h bs
 -}
 
 ml4 :: Monoidal f => (a1 -> a2) -> (b1 -> b2) -> f a1 -> f b1 -> f (a2, b2)
-ml4 g h as bs = 
-     fmap (\(x, y) -> (g x, h y)) (as *&* bs) --. T.postulate
- === fmap g as *&* fmap h bs                  --. T.qed
+ml4 g h as bs =
+     fmap (g *** h) (as *&* bs) --. T.postulate
+ === fmap g as *&* fmap h bs    --. T.qed
 
 {-
 -- (1) Left identity
 fmap snd (unit *&* bs) === bs
 -}
 mono1LawMaybe :: Maybe a -> Maybe a
-mono1LawMaybe Nothing =  
-     fmap snd (unit *&* Nothing) --. T.inst '(*&*)
- === fmap snd Nothing            --. T.inst 'fmap
- === Nothing                     --. T.qed
+mono1LawMaybe Nothing =
+     fmap snd (unit *&* Nothing)      --. T.inst 'unit
+ === fmap snd (Just () *&* Nothing)   --. T.inst '(*&*)
+ === fmap snd Nothing                 --. T.inst 'fmap
+ === Nothing                          --. T.qed
 mono1LawMaybe (Just x) =  
      fmap snd (unit *&* Just x)    --. T.inst 'unit
  === fmap snd (Just () *&* Just x) --. T.inst '(*&*)
@@ -266,16 +276,15 @@ mono3LawMaybe :: Maybe a -> Maybe b -> Maybe c -> Maybe ((a, b), c)
 mono3LawMaybe Nothing bs cs =
      fmap r2l (Nothing *&* (bs *&* cs)) --. T.inst '(*&*)
  === fmap r2l Nothing                   --. T.inst 'fmap
- === Nothing                            --. T.inst '(*&*)
- === Nothing *&* cs                     --. T.inst '(*&*)
+ === Nothing                            --. T.reversed (T.inst '(*&*))
  === (Nothing *&* bs) *&* cs            --. T.qed
 mono3LawMaybe (Just a) (Just b) (Just c) =
      fmap r2l (Just a *&* (Just b *&* Just c)) --. T.inst '(*&*)
  === fmap r2l (Just a *&* Just (b,c))          --. T.inst '(*&*)
  === fmap r2l (Just (a,(b,c)))                 --. T.inst 'fmap
- ===  Just (r2l (a,(b,c)))                     --. T.inst 'r2l
- ===  Just ((a,b),c)                           --. T.inst '(*&*)
- === Just (a,b) *&* Just c                     --. T.inst '(*&*)
+ ===  Just (r2l (a,(b,c)))                     --. T.def 'r2l
+ ===  Just ((a,b),c)                           --. T.reversed (T.inst '(*&*))
+ === Just (a,b) *&* Just c                     --. T.reversed (T.inst '(*&*))
  === (Just a *&* Just b) *&* Just c            --. T.qed
 
 -------------------------------------------------------------
@@ -303,10 +312,11 @@ monLaw1 as =
  === fmap snd (pure (,) <*> unit' <*> as)    --. T.def 'unit'
  === fmap snd (pure (,) <*> pure () <*> as)    --. T.prop 'a3
  === fmap snd (pure ((,) ()) <*> as)          --. T.prop 'a0
- === fmap snd (fmap ((,) ()) as)             --. T.prop 'f2 -- [f2]
+ === fmap snd (fmap ((,) ()) as)             --. T.reversed (T.def '(.)) -- [f2]
+ === (fmap snd . fmap ((,) ())) as           --. T.prop 'f2
  === fmap (snd . (,) ()) as                  --. T.def '(.)
  === fmap (\x -> snd ((),x)) as              --. T.def 'snd
- === fmap (\x -> x) as                       --. T.def 'id
+ === fmap (\x -> x) as                       --. T.reversed (T.def 'id)
  === fmap (\x -> id x) as                    --. T.eta
  === fmap id as                              --. T.prop 'f1 -- [f1]
  === id as                                   --. T.def 'id
@@ -320,16 +330,17 @@ monLaw2 :: Applicative f => f b -> f b
 monLaw2 as =
      fmap fst (pair' as unit')                               --. T.def 'pair'
  === fmap fst (pure (,) <*> as <*> unit')                    --. T.def 'unit'
- === fmap fst (pure (,) <*> as <*> pure ())                    --. T.prop 'a3
- === fmap fst (pure ($ ()) <*> (pure (,) <*> as))             --. T.prop 'a4
- === fmap fst (pure (.) <*> pure ($ ()) <*> pure (,) <*> as)  --. T.prop 'a2
- === fmap fst (pure ((.) ($ ())) <*> pure (,) <*> as)         --. T.prop 'a2
- === fmap fst (pure (($ ()) . (,)) <*> as)                    --. T.prop 'a0
- === fmap fst (fmap (($ ()) . (,)) as)                        --. T.prop 'f2 -- [f2]
- === fmap (fst . (($ ()) . (,))) as                           --. T.prop 'a0 -- [lemmaML2]
- === fmap id as                                              --. T.prop 'f1 -- [f1]
- === id as                                                   --. T.def 'id
- === as                                                      --. T.qed
+ === fmap fst (pure (,) <*> as <*> pure ())                    --. T.prop 'a2
+ === fmap fst (pure ($ ()) <*> (pure (,) <*> as))             --. T.prop 'a0
+ === fmap fst (fmap ($ ()) (pure (,) <*> as))                 --. T.prop 'a0
+ === fmap fst (fmap ($ ()) (fmap (,) as))                     --. T.reversed (T.def '(.)) -- [f2]
+ === fmap fst ((fmap ($ ()) . fmap (,)) as)                   --. T.prop 'f2
+ === fmap fst (fmap (($ ()) . (,)) as)                        --. T.reversed (T.def '(.)) -- [f2]
+ === (fmap fst . fmap (($ ()) . (,))) as                      --. T.prop 'f2
+ === fmap (fst . (($ ()) . (,))) as                           --. T.prop 'lemmaML2
+ === fmap id as                                               --. T.prop 'f1 -- [f1]
+ === id as                                                    --. T.def 'id
+ === as                                                       --. T.qed
 
 lemmaML2 :: c -> c
 lemmaML2 =
@@ -338,7 +349,7 @@ lemmaML2 =
  === (\x -> fst ((\y -> ($ ()) ((,) y)) x)) --. T.beta
  === (\x -> fst (($ ()) ((,) x)))           --. T.def '($) -- SECTION
  === (\x -> fst (x,()))                     --. T.def 'fst
- === (\x -> x)                              --. T.def 'id
+ === (\x -> x)                              --. T.reversed (T.def 'id)
  === (\x -> id x)                           --. T.eta
  === id                                     --. T.qed
 
@@ -353,36 +364,36 @@ monLaw3 :: Applicative f => f a -> f b -> f c -> f ((a, b), c)
 monLaw3 as bs cs =
      fmap r2l (pair' as (pair' bs cs)) --. T.def 'pair'
  === fmap r2l (pure (,) <*> as <*> (pair' bs cs)) --. T.def 'pair'
- === fmap r2l (pure (,) <*> as <*> (pure (,) <*> bs <*> cs))   --. T.prop 'a4
- === fmap r2l (pure (.) <*> (pure (,) <*> as) <*> (pure (,) <*> bs) <*> cs)   --. T.prop 'a4
+ === fmap r2l (pure (,) <*> as <*> (pure (,) <*> bs <*> cs))   --. T.reversed (T.prop 'a4)
+ === fmap r2l (pure (.) <*> (pure (,) <*> as) <*> (pure (,) <*> bs) <*> cs)   --. T.reversed (T.prop 'a4)
  === fmap r2l (pure (.) <*> pure (.) <*> pure (,) <*> as <*> (pure (,) <*> bs) <*> cs)    --. T.prop 'a3
  === fmap r2l (pure ((.) (.)) <*> pure (,) <*> as <*> (pure (,) <*> bs) <*> cs)    --. T.prop 'a3
- === fmap r2l (pure ((.) (.) (,)) <*> as <*> (pure (,) <*> bs) <*> cs)   --. T.prop 'a4
- === fmap r2l (pure (.) <*> (pure ((.) (.) (,)) <*> as) <*> pure (,) <*> bs <*> cs)   --. T.prop 'a4
+ === fmap r2l (pure ((.) (.) (,)) <*> as <*> (pure (,) <*> bs) <*> cs)   --. T.reversed (T.prop 'a4)
+ === fmap r2l (pure (.) <*> (pure ((.) (.) (,)) <*> as) <*> pure (,) <*> bs <*> cs)   --. T.reversed (T.prop 'a4)
  === fmap r2l (pure (.) <*> pure (.) <*> pure ((.) (.) (,)) <*> as <*> pure (,) <*> bs <*> cs)    --. T.prop 'a3
  === fmap r2l (pure ((.) (.)) <*> pure ((.) (.) (,)) <*> as <*> pure (,) <*> bs <*> cs)    --. T.prop 'a3
  === fmap r2l (pure (((.) (.)) ((.) (.) (,))) <*> as <*> pure (,) <*> bs <*> cs)   --. T.prop 'a2
- === fmap r2l (pure ($ (,)) <*> (pure (((.) (.)) ((.) (.) (,))) <*> as) <*> bs <*> cs)   --. T.prop 'a4
+ === fmap r2l (pure ($ (,)) <*> (pure (((.) (.)) ((.) (.) (,))) <*> as) <*> bs <*> cs)   --. T.reversed (T.prop 'a4)
  === fmap r2l (pure (.) <*> pure ($ (,)) <*> pure (((.) (.)) ((.) (.) (,))) <*> as <*> bs <*> cs)    --. T.prop 'a3
  === fmap r2l (pure ((.) ($ (,))) <*> pure (((.) (.)) ((.) (.) (,))) <*> as <*> bs <*> cs)    --. T.prop 'a3
  === fmap r2l (pure (((.) ($ (,))) (((.) (.)) ((.) (.) (,)))) <*> as <*> bs <*> cs)  --. T.prop 'lemmaML3'
- === fmap r2l (pure genR <*> as <*> bs <*> cs)   --. T.prop 'a0
- === pure r2l <*> (pure genR <*> as <*> bs <*> cs)   --. T.prop 'a4
+ === fmap r2l (pure genR <*> as <*> bs <*> cs)   --. T.reversed (T.prop 'a0)
+ === pure r2l <*> (pure genR <*> as <*> bs <*> cs)   --. T.reversed (T.prop 'a4)
  === pure (.) <*> pure r2l <*> (pure genR <*> as <*> bs) <*> cs    --. T.prop 'a3
- === pure ((.) r2l) <*> (pure genR <*> as <*> bs) <*> cs   --. T.prop 'a4
+ === pure ((.) r2l) <*> (pure genR <*> as <*> bs) <*> cs   --. T.reversed (T.prop 'a4)
  === pure (.) <*> pure ((.) r2l) <*> (pure genR <*> as) <*> bs <*> cs    --. T.prop 'a3
- === pure ((.) ((.) r2l)) <*> (pure genR <*> as) <*> bs <*> cs   --. T.prop 'a4
+ === pure ((.) ((.) r2l)) <*> (pure genR <*> as) <*> bs <*> cs   --. T.reversed (T.prop 'a4)
  === pure (.) <*> pure ((.) ((.) r2l)) <*> pure genR <*> as <*> bs <*> cs    --. T.prop 'a3
  === pure ((.) ((.) ((.) r2l))) <*> pure genR <*> as <*> bs <*> cs    --. T.prop 'a3
  === pure ((.) ((.) ((.) r2l)) genR) <*> as <*> bs <*> cs  --. T.prop 'lemmaML3'''
- === pure (\x -> \y -> \z -> ((x,y),z)) <*> as <*> bs <*> cs --. T.prop 'lemmaML3''
- === pure ((.) ((.) (,)) (,)) <*> as <*> bs <*> cs   --. T.prop 'a3
- === pure ((.) ((.) (,))) <*> pure (,) <*> as <*> bs <*> cs   --. T.prop 'a3
+ === pure (\x -> \y -> \z -> ((x,y),z)) <*> as <*> bs <*> cs --. T.reversed (T.prop 'lemmaML3'')
+ === pure ((.) ((.) (,)) (,)) <*> as <*> bs <*> cs   --. T.reversed (T.prop 'a3)
+ === pure ((.) ((.) (,))) <*> pure (,) <*> as <*> bs <*> cs   --. T.reversed (T.prop 'a3)
  === pure (.) <*> pure ((.) (,)) <*> pure (,) <*> as <*> bs <*> cs  --. T.prop 'a4
- === pure ((.) (,)) <*> (pure (,) <*> as) <*> bs <*> cs   --. T.prop 'a3
+ === pure ((.) (,)) <*> (pure (,) <*> as) <*> bs <*> cs   --. T.reversed (T.prop 'a3)
  === pure (.) <*> pure (,) <*> (pure (,) <*> as) <*> bs <*> cs  --. T.prop 'a4
- === pure (,) <*> (pure (,) <*> as <*> bs) <*> cs --. T.def 'pair'
- === pure (,) <*> (pair' as bs) <*> cs --. T.def 'pair'
+ === pure (,) <*> (pure (,) <*> as <*> bs) <*> cs --. T.reversed (T.def 'pair')
+ === pure (,) <*> (pair' as bs) <*> cs --. T.reversed (T.def 'pair')
  === pair' (pair' as bs) cs 
 
 genR :: a1 -> a2 -> a3 -> (a1, (a2, a3))
@@ -475,7 +486,7 @@ lem0' g  =
      (apP . (g *** id))              --. T.def '(.)
  === (\p -> apP ((g *** id) p))      --. T.prop 'lem0
  === (\p -> g (fst p) (id (snd p)))  --. T.def 'id
- === (\p -> g (fst p) (snd p))       --. T.def 'uncurry
+ === (\p -> g (fst p) (snd p))       --. T.reversed (T.def 'uncurry)
  === (\p -> uncurry g p)             --. T.eta
  === uncurry g                       --. T.qed
 
@@ -488,7 +499,7 @@ lem0'' g  =
      (apP . (id *** g))                    --. T.def '(.)
  === (\p -> apP ((id *** g) p))            --. T.prop 'lem0
  === (\p -> id (fst p) (g (snd p)))        --. T.def 'id
- === (\p -> (fst p) (g (snd p)))           --. T.def '(.)
+ === (\p -> (fst p) (g (snd p)))           --. T.reversed (T.def '(.))
  === (\p -> (fst p . g) (snd p))           -- {section}
  === (\p -> (. g) (fst p) (snd p))         --. T.reversed (T.def 'uncurry)
  === (\p -> uncurry (. g) p)               --. T.eta
@@ -500,9 +511,11 @@ ap' (g <$> as) bs  ==  uncurry g <$> (as *&* bs)
 lem1 :: Monoidal f => (a -> b -> c) -> f a -> f b -> f c
 lem1 g as bs  = 
      ap' (fmap g as) bs                     --. T.def 'ap'
- === fmap apP (fmap g as *&* bs)            --. T.prop 'f1 -- [f1]
- === fmap apP (fmap g as *&* fmap id bs)    --. T.prop 'ml4
- === fmap apP (fmap (g *** id) (as *&* bs)) --. T.prop 'f2 -- [f2]
+ === fmap apP (fmap g as *&* bs)            --. T.reversed (T.def 'id)
+ === fmap apP (fmap g as *&* id bs)         --. T.reversed (T.prop 'f1) -- [f1]
+ === fmap apP (fmap g as *&* fmap id bs)    --. T.reversed (T.prop 'ml4)
+ === fmap apP (fmap (g *** id) (as *&* bs)) --. T.reversed (T.def '(.)) -- [f2]
+ === (fmap apP . fmap (g *** id)) (as *&* bs) --. T.prop 'f2
  === fmap (apP . (g *** id)) (as *&* bs)    --. T.prop 'lem0'
  === fmap (uncurry g) (as *&* bs)
 {-
@@ -511,9 +524,11 @@ ap' hs (g <$> as) == uncurry (. g) <$> (hs *&* as)
 lem2 :: Monoidal f => (a -> b) -> f (b -> c) -> f a -> f c
 lem2 g hs as  = 
      ap' hs (fmap g as)                     --. T.def 'ap'
- === fmap apP (hs *&* fmap g as)            --. T.prop 'f1 -- [f1]
- === fmap apP (fmap id hs *&* fmap g as)    --. T.prop 'ml4
- === fmap apP (fmap (id *** g) (hs *&* as)) --. T.prop 'f2 -- [f2]
+ === fmap apP (hs *&* fmap g as)            --. T.reversed (T.def 'id)
+ === fmap apP (id hs *&* fmap g as)         --. T.reversed (T.prop 'f1) -- [f1]
+ === fmap apP (fmap id hs *&* fmap g as)    --. T.reversed (T.prop 'ml4)
+ === fmap apP (fmap (id *** g) (hs *&* as)) --. T.reversed (T.def '(.)) -- [f2]
+ === (fmap apP . fmap (id *** g)) (hs *&* as) --. T.prop 'f2
  === fmap (apP . (id *** g)) (hs *&* as)    --. T.prop 'lem0''
   === fmap (uncurry (. g)) (hs *&* as)
 
@@ -528,10 +543,10 @@ uncurry (const g) == g . snd
 -}
 lemmaAL0 :: (b -> c) -> (a,b) -> c
 lemmaAL0 g  = 
-     uncurry (const g)                --. T.eta
+     uncurry (const g)                --. T.reversed (T.eta)
  === (\p -> uncurry (const g) p)      --. T.def 'uncurry
  === (\p -> const g (fst p) (snd p))  --. T.def 'const
- === (\p -> g (snd p))                --. T.def '(.)
+ === (\p -> g (snd p))                --. T.reversed (T.def '(.))
  === g . snd
 
 appLaw0 :: Monoidal f => (a -> b) -> f a -> f b
@@ -539,7 +554,8 @@ appLaw0 g as =
      ap' (pure' g) as                       --. T.def 'pure'
  === ap' (fmap (const g) unit) as           --. T.prop 'lem1
  === fmap (uncurry (const g)) (unit *&* as) --. T.prop 'lemmaAL0
- === fmap (g . snd) (unit *&* as)           --. T.prop 'f2 -- [f2]
+ === fmap (g . snd) (unit *&* as)           --. T.reversed (T.prop 'f2) -- [f2]
+ === (fmap g . fmap snd) (unit *&* as)      --. T.def '(.) 
  === fmap g (fmap snd (unit *&* as))        --. T.prop 'ml1
  === fmap g as
 
@@ -550,8 +566,9 @@ pure id <*> as = as
 appLaw1' :: Monoidal f => f a -> f a
 appLaw1' as = 
      ap' (pure' id) as  --. T.prop 'appLaw0
- === fmap id as         --. T.prop 'f2 --  [f1]
- === as 
+ === fmap id as         --. T.prop 'f1 --  [f1]
+ === id as              --. T.def 'id
+ === as
 
 {-
 (2') interchange
@@ -571,13 +588,13 @@ lemmaAL2 a =
  === uncurry (\f -> (. const a) f)             -- {section}
  === uncurry (\f -> f . const a)               --. T.def '(.)
  === uncurry (\f -> \x -> f (const a x))       --. T.def 'const
- === uncurry (\f -> \x -> f a)                 --. T.eta
+ === uncurry (\f -> \x -> f a)                 --. T.reversed (T.eta)
  === (\p -> uncurry (\f -> \x -> f a) p)       --. T.def 'uncurry
  === (\p -> (\f -> \x -> f a) (fst p) (snd p)) --. T.beta
  === (\p -> (\x -> fst p a) (snd p))           --. T.beta
- === (\p -> fst p a)                           --. T.def '($)
+ === (\p -> fst p a)                           --. T.reversed (T.def '($))
  === (\p -> ($) (fst p) a)                     -- {section}
- === (\p -> ($ a) (fst p))                     -- def (.)
+ === (\p -> ($ a) (fst p))                     --. T.reversed (T.def '(.))
  === ($ a) . fst 
 
 appLaw2 :: Monoidal f => f (a -> b) -> a -> f b
@@ -585,9 +602,10 @@ appLaw2 gs a =
      ap' gs (pure' a)                         --. T.def 'pure'
  === ap' gs (fmap (const a) unit)             --. T.prop 'lem2 
  === fmap (uncurry (. const a)) (gs *&* unit) --. T.prop 'lemmaAL2
- === fmap (($ a) . fst) (gs *&* unit)         --. T.prop 'f2 -- [f2]
+ === fmap (($ a) . fst) (gs *&* unit)         --. T.reversed (T.prop 'f2) -- [f2]
+ === (fmap ($ a) . fmap fst) (gs *&* unit)    --. T.def '(.) 
  === fmap ($ a) (fmap fst (gs *&* unit))      --. T.prop 'ml2
- === fmap ($ a) gs                            --. T.prop 'a0
+ === fmap ($ a) gs                            --. T.reversed (T.prop 'appLaw0)
  === ap' (pure' ($ a)) gs
 
 
@@ -603,7 +621,7 @@ lemmaAL3 :: (a -> b) -> a -> x -> b
 lemmaAL3 g a  = 
     (g . const a)          --. T.def '(.)
  === (\x -> g (const a x)) --. T.def 'const
- === (\x -> g a)           --. T.def 'const
+ === (\x -> g a)           --. T.reversed (T.def 'const)
  === (\x -> const (g a) x) --. T.eta
  === const (g a)
  
@@ -611,9 +629,10 @@ appLaw3 :: Monoidal f => (a -> b) -> a -> f b
 appLaw3 g a = 
      ap' (pure' g)  (pure' a)      --. T.prop 'appLaw0
  === fmap g (pure' a)             --. T.def 'pure'
- === fmap g (fmap (const a) unit) --. T.prop 'f2 -- [f2]
+ === fmap g (fmap (const a) unit) --. T.reversed (T.def '(.)) -- [f2]
+ === (fmap g . fmap (const a)) unit --. T.prop 'f2
  === fmap (g . const a) unit      --. T.prop 'lemmaAL3
- === fmap (const (g a)) unit      --. T.def 'pure'
+ === fmap (const (g a)) unit      --. T.reversed (T.def 'pure')
  === pure' (g a) 
 
 
@@ -657,11 +676,12 @@ lrLemma =
 
 appLaw4' :: Monoidal f => f (b -> c) -> f (a -> b) -> f a -> f c
 appLaw4' gs hs as =
-     ap' (ap' (ap' (pure' (.)) gs) hs) as                   --. T.prop 'a0
+     ap' (ap' (ap' (pure' (.)) gs) hs) as                   --. T.prop 'appLaw0
  === ap' (ap' (fmap (.) gs) hs) as                          --. T.prop 'lem1
  === ap' (fmap (uncurry (.)) (gs *&* hs)) as                --. T.prop 'lem1
  === fmap (uncurry (uncurry (.))) ((gs *&* hs) *&* as)      --. T.prop 'lrLemma 
- === fmap (uncurry (. apP) . l2r) ((gs *&* hs) *&* as)      --. T.prop 'f2 -- [f2]
+ === fmap (uncurry (. apP) . l2r) ((gs *&* hs) *&* as)      --. T.reversed (T.prop 'f2) -- [f2]
+ === (fmap (uncurry (. apP)) . fmap l2r) ((gs *&* hs) *&* as) --. T.def '(.) 
  === fmap (uncurry (. apP)) (fmap l2r ((gs *&* hs) *&* as)) --. T.prop 'ml3'
  === fmap (uncurry (. apP)) (gs *&* (hs *&* as))            --. T.prop 'lem2
  === ap' gs (fmap apP (hs *&* as))                          --. T.reversed (T.def 'ap')

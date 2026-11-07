@@ -172,6 +172,12 @@ withScope hdr act =
 prettyString :: (Outputable a) => a -> String
 prettyString = showSDocUnsafe . withPprStyle defaultUserStyle . ppr
 
+-- | Occurrence name qualified by its defining module when it has one;
+-- distinguishes same-named class methods of different modules.
+nameWithMod :: Name -> String
+nameWithMod n = maybe occ (\m -> moduleNameString (moduleName m) ++ "." ++ occ) (nameModule_maybe n)
+  where occ = occNameString (nameOccName n)
+
 -- $userexpr
 -- Expressions rendered the way they are written in the source: type
 -- applications, dictionary arguments and binders, casts and ticks are
@@ -618,29 +624,21 @@ kernelStep src proposed target =
         (func_id, args) <- case collectArgs expr of
           (Var f_id, as) -> return (f_id, as)
           _              -> throwError $ "Applied expression not a function call!\nGot: " ++ prettyString expr
-        let func_body    = unfoldingTemplate $ idUnfolding func_id
-
-        {- TODO check why doesn't work
-          logMsg $ "SUBS_INST" ++
-            "\nsubst_func:\n" ++ prettyString subst_func ++
-            "\n      func:\n" ++ prettyString func ++
-            "\n   func_id:\n" ++ prettyString func_id ++
-            "\n func_body:\n" ++ prettyString func_body
-        -}
+        func_body <- case maybeUnfoldingTemplate (idUnfolding func_id) of
+          Just tmpl -> return tmpl
+          Nothing   -> throwError $ "No unfolding template for " ++ prettyString func_id
         let subst_selector = mkCoreApps func_body (take 2 args)
         selector_simpl    <- simplifyOptFunc subst_selector
         logMsg $ "Substitute selector for instance_method: " ++ prettyString func_id ++ "\n"
-        -- logMsg $ "Selector implementation\n" ++ prettyString selector_simpl ++ "\n"
-
 
         instce_id <- case collectArgs (args !! 1) of
           (Var instce_id, _) -> return instce_id
           _                  -> throwError $ "Not implemented: " ++ "instance_is not var."
         (inst_id, inst_body)  <- getBodyByFuncId instce_id
-        let subst_inst         = easySubstFunc selector_simpl inst_id inst_body
+        let subst_inst         = easySubstFunc (localiseOcc inst_id selector_simpl)
+                                               (localiseId inst_id) inst_body
         selector_inst         <- simplifyOptFunc subst_inst
         logMsg $ "Substitute instance for instance_method: " ++ prettyString instce_id ++ "\n"
-        -- logMsg $ "Selector instanced\n" ++ prettyString selector_inst
         return $ mkCoreApps selector_inst (drop 2 args)
 
     ordinar_subst expr =
@@ -729,6 +727,21 @@ easySubstFunc expr fn_id fn_body = substExpr subst expr
   delFunFV = mkInScopeSet $ delVarSet (exprFreeVars expr) fn_id
   subst = extendSubst (mkEmptySubst delFunFV) fn_id fn_body
 
+-- | 'substExpr' rewrites only local ids at their occurrences
+-- ('lookupIdSubst' returns global ids untouched), so an id loaded from
+-- another module's binds must be localised before its body is inlined.
+localiseOcc :: Id -> CoreExpr -> CoreExpr
+localiseOcc fn_id = go
+  where
+  uq = getUnique fn_id
+  go (Var v)           | getUnique v == uq = Var (localiseId v)
+  go (App f x)         = App (go f) (go x)
+  go (Lam b e)         = Lam b (go e)
+  go (Cast e co)       = Cast (go e) co
+  go (Tick t e)        = Tick t (go e)
+  go (Case s b t alts) = Case (go s) b t [ Alt c bs (go r) | Alt c bs r <- alts ]
+  go e                 = e
+
 -- | Inline non-recursive lets of a copy of the expression. Casts are
 -- kept: they carry the typing information GHC's rule machinery needs;
 -- 'alphaEq' erases them on its own when comparing.
@@ -816,8 +829,8 @@ substRule pstls expr =
     when (null fn_rules && not (null rules)) $ do
       logMsg $ "Rule `" ++ rules_id_str ++ "` not fired.\n"
       throwError $ "Rule `" ++ rules_id_str ++ "` does not apply here." ++
-        "\nThe rule rewrites about `" ++ prettyString (ru_fn (pstl_rule (head pstls))) ++
-        "`, the rewrite site head is `" ++ prettyString f_target ++ "`." ++
+        "\nThe rule rewrites about `" ++ nameWithMod (ru_fn (pstl_rule (head pstls))) ++
+        "`, the rewrite site head is `" ++ nameWithMod (getName f_target) ++ "`." ++
         "\nExpr:\n" ++ prettyExpr expr ++ "\n"
     case lookupRule ru_opts in_scope_env act_fun f_target args_targetgs fn_rules of
       Nothing -> do
@@ -945,7 +958,6 @@ madePostulate fn_id thm =
 
 
 ---- JUDGMENT
--- | Final comparison
 cmpCnvrs :: CoreExpr -> CoreExpr -> KernelM ()
 cmpCnvrs e_cntr e | alphaEq e_cntr e = logMsg "Compare result: True\n"
 cmpCnvrs e_cntr e =
