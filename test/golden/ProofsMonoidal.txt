@@ -45,25 +45,6 @@ ap1LawMaybe v :: Maybe a -> Maybe a
 isoTriple :: ((a, b), c) -> ((a, b), c)
     (.) r2l l2r
     ==> id
-    error: conversion 1/7 of 'isoTriple' (tactic reversed (eta)) failed:
-           Error in analyzeEtaConv:
-           \ ds_d2jTs -> case ds_d2jTs of { (,) ds_d2jTu c -> case ds_d2jTu of { (,) a b -> (.) r2l l2r ((,) ((,) a b) c) } }
-           └─ decl isoTriple (7 conversions)
-              ├─ !! conversion 1/7 of 'isoTriple' (tactic reversed (eta)) failed:
-              └─ conv 1/7: reversed (eta)
-                 ├─ !! conversion 1/7 of 'isoTriple' (tactic reversed (eta)) failed:
-                 └─ eta
-                    ├─ !! Error in analyzeEtaConv:
-                    ├─ EtaAt
-                    │  └─ !! Error in analyzeEtaConv:
-                    ├─ firstDiff result:
-                    │  cntr_expr:
-                    │  (.) r2l l2r
-                    │  expr:
-                    │  \ ds_d2jTs -> case ds_d2jTs of { (,) ds_d2jTu c -> case ds_d2jTu of { (,) a b -> (.) r2l l2r ((,) ((,) a b) c) } }
-                    └─ Get diff:
-                         cntr_expr: (.) r2l l2r
-                              expr: \ ds_d2jTs -> case ds_d2jTs of { (,) ds_d2jTu c -> case ds_d2jTu of { (,) a b -> (.) r2l l2r ((,) ((,) a b) c) } }
 lemma_JJ2J f x :: (a -> b) -> a -> Maybe b
     (<*>) (Just f) (Just x)
     ==> Just (f x)
@@ -73,26 +54,7 @@ ap2LawMaybe g x :: (a -> b) -> a -> Maybe b
 isoTriple' :: (a, (b, c)) -> (a, (b, c))
     (.) l2r r2l
     ==> id
-    error: conversion 1/7 of 'isoTriple'' (tactic reversed (eta)) failed:
-           Error in analyzeEtaConv:
-           \ ds_d2jTK -> case ds_d2jTK of { (,) a ds_d2jTM -> case ds_d2jTM of { (,) b c -> (.) l2r r2l ((,) a ((,) b c)) } }
-           └─ decl isoTriple' (7 conversions)
-              ├─ !! conversion 1/7 of 'isoTriple'' (tactic reversed (eta)) failed:
-              └─ conv 1/7: reversed (eta)
-                 ├─ !! conversion 1/7 of 'isoTriple'' (tactic reversed (eta)) failed:
-                 └─ eta
-                    ├─ !! Error in analyzeEtaConv:
-                    ├─ EtaAt
-                    │  └─ !! Error in analyzeEtaConv:
-                    ├─ firstDiff result:
-                    │  cntr_expr:
-                    │  (.) l2r r2l
-                    │  expr:
-                    │  \ ds_d2jTK -> case ds_d2jTK of { (,) a ds_d2jTM -> case ds_d2jTM of { (,) b c -> (.) l2r r2l ((,) a ((,) b c)) } }
-                    └─ Get diff:
-                         cntr_expr: (.) l2r r2l
-                              expr: \ ds_d2jTK -> case ds_d2jTK of { (,) a ds_d2jTM -> case ds_d2jTM of { (,) b c -> (.) l2r r2l ((,) a ((,) b c)) } }
-ap3LawMaybe ds_d2mmi x :: Maybe (a -> b) -> a -> Maybe b
+ap3LawMaybe ds_d2mvr x :: Maybe (a -> b) -> a -> Maybe b
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) Nothing
     ==> (<*>) Nothing (pure x)
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Just f)
@@ -103,51 +65,7 @@ ml3 as bs cs :: Monoidal f => f a -> f b -> f c -> f ((a, b), c)
 ml3' as bs cs :: Monoidal f => f a -> f b -> f c -> f (a, (b, c))
     (*&*) as ((*&*) bs cs)
     ==> fmap l2r ((*&*) ((*&*) as bs) cs)
-    error: conversion 3/5 of 'ml3'' (tactic prop) failed:
-           Unexpected postulate. Not found match with comment `ProofsMonoidal.isoTriple'`
-           └─ decl ml3' (5 conversions)
-              ├─ !! conversion 3/5 of 'ml3'' (tactic prop) failed:
-              ├─ conv 3/5: prop
-              │  ├─ !! conversion 3/5 of 'ml3'' (tactic prop) failed:
-              │  └─ prop 'isoTriple'
-              │     ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.isoTriple'`
-              │     ├─ firstDiff result:
-              │     │  cntr_expr:
-              │     │  fmap ((.) l2r r2l) ((*&*) as ((*&*) bs cs))
-              │     │  expr:
-              │     │  id
-              │     └─ Get diff:
-              │          cntr_expr: (.) l2r
-              │               expr: id
-              ├─ conv 2/5: reversed (prop)
-              │  └─ prop 'f1
-              │     ├─ Compare result: True
-              │     ├─ RuleAt f1
-              │     │  ├─ Try simplifyOptFunc n=0
-              │     │  └─ Rule fired:["f1"]
-              │     ├─ firstDiff result:
-              │     │  cntr_expr:
-              │     │  id ((*&*) as ((*&*) bs cs))
-              │     │  expr:
-              │     │  fmap id ((*&*) as ((*&*) bs cs))
-              │     └─ Get diff:
-              │          cntr_expr: id
-              │               expr: fmap
-              └─ conv 1/5: reversed (def)
-                 └─ def 'id
-                    ├─ Compare result: True
-                    ├─ DefAt id
-                    │  ├─ Try simplifyOptFunc n=0
-                    │  └─ Substitute def for function: id
-                    ├─ firstDiff result:
-                    │  cntr_expr:
-                    │  (*&*) as ((*&*) bs cs)
-                    │  expr:
-                    │  id
-                    └─ Get diff:
-                         cntr_expr: (*&*)
-                              expr: id
-ap4LawMaybe ds_d2mmt gs zs :: Maybe (b -> c) -> Maybe (a -> b) -> Maybe a -> Maybe c
+ap4LawMaybe ds_d2mvC gs zs :: Maybe (b -> c) -> Maybe (a -> b) -> Maybe a -> Maybe c
     (<*>) ((<*>) ((<*>) (pure (.)) Nothing) gs) zs
     ==> (<*>) Nothing ((<*>) gs zs)
     (<*>) ((<*>) ((<*>) (pure (.)) (Just f)) (Just g)) (Just z)
@@ -155,7 +73,7 @@ ap4LawMaybe ds_d2mmt gs zs :: Maybe (b -> c) -> Maybe (a -> b) -> Maybe a -> May
 ml4 g h as bs :: Monoidal f => (a1 -> a2) -> (b1 -> b2) -> f a1 -> f b1 -> f (a2, b2)
     fmap ((***) g h) ((*&*) as bs)
     ==> (*&*) (fmap g as) (fmap h bs)
-mono1LawMaybe ds_d2jVS :: Maybe a -> Maybe a
+mono1LawMaybe ds_d2k4J :: Maybe a -> Maybe a
     fmap snd ((*&*) unit Nothing)
     ==> Nothing
     fmap snd ((*&*) unit (Just x))
@@ -166,7 +84,7 @@ ap0LawEither g v :: (a -> b) -> Either e a -> Either e b
 ap1LawEither v :: Either e a -> Either e a
     (<*>) (pure id) v
     ==> v
-mono2LawMaybe ds_d2jX2 :: Maybe a -> Maybe a
+mono2LawMaybe ds_d2k5g :: Maybe a -> Maybe a
     fmap fst ((*&*) Nothing unit)
     ==> Nothing
     fmap fst ((*&*) (Just x) unit)
@@ -177,86 +95,17 @@ lemma_JJ2J_eth f x :: (a -> b) -> a -> Either e b
 ap2LawEither g x :: (a -> b) -> a -> Either e b
     (<*>) (pure g) (pure x)
     ==> pure (g x)
-mono3LawMaybe ds_d2jU8 bs cs :: Maybe a -> Maybe b -> Maybe c -> Maybe ((a, b), c)
+mono3LawMaybe ds_d2k2Z bs cs :: Maybe a -> Maybe b -> Maybe c -> Maybe ((a, b), c)
     fmap r2l ((*&*) Nothing ((*&*) bs cs))
+    ==> (*&*) ((*&*) Nothing bs) cs
+    fmap r2l ((*&*) (Just a) ((*&*) (Just b) (Just c)))
     ==> (*&*) ((*&*) (Just a) (Just b)) (Just c)
-    error: conversion 3/9 of 'mono3LawMaybe' (tactic reversed (inst)) failed:
-           Error. Not equal.
-
-           Expected: Nothing
-
-               Got: case (*&*) Nothing bs of { _ -> Nothing; Just x -> case cs of { _ -> Nothing; Just y -> Just ((,) x y) } }
-
-           └─ decl mono3LawMaybe (9 conversions)
-              ├─ !! conversion 3/9 of 'mono3LawMaybe' (tactic reversed (inst)) failed:
-              ├─ conv 3/9: reversed (inst)
-              │  ├─ !! conversion 3/9 of 'mono3LawMaybe' (tactic reversed (inst)) failed:
-              │  └─ inst '*&*
-              │     ├─ !! Error. Not equal.
-              │     ├─ EXPR: case (*&*) Nothing bs of { _ -> Nothing; Just x -> case cs of { _ -> Nothing; Just y -> Just ((,) x y) } }
-              │     │  ==?==
-              │     │  CNTR: Nothing
-              │     │  Compare result: False
-              │     ├─ InstAt *&*
-              │     │  ├─ Try simplifyOptFunc n=0
-              │     │  ├─ Substitute instance method for inst: $c*&*
-              │     │  ├─ Try simplifyOptFunc n=0
-              │     │  ├─ Substitute instance for instance_method: $fMonoidalMaybe
-              │     │  ├─ Try simplifyOptFunc n=0
-              │     │  ├─ Substitute selector for instance_method: *&*
-              │     │  └─ Try simplifyOptFunc n=0
-              │     ├─ firstDiff result:
-              │     │  cntr_expr:
-              │     │  Nothing
-              │     │  expr:
-              │     │  (*&*) ((*&*) Nothing bs) cs
-              │     └─ Get diff:
-              │          cntr_expr: Nothing
-              │               expr: (*&*) ((*&*) Nothing bs)
-              ├─ conv 2/9: inst
-              │  └─ inst 'fmap
-              │     ├─ Compare result: True
-              │     ├─ InstAt fmap
-              │     │  ├─ Try simplifyOptFunc n=0
-              │     │  ├─ Substitute instance method for inst: $cfmap
-              │     │  ├─ Try simplifyOptFunc n=0
-              │     │  ├─ Substitute instance for instance_method: $fFunctorMaybe
-              │     │  ├─ Try simplifyOptFunc n=0
-              │     │  ├─ Substitute selector for instance_method: fmap
-              │     │  └─ Try simplifyOptFunc n=0
-              │     ├─ firstDiff result:
-              │     │  cntr_expr:
-              │     │  Nothing
-              │     │  expr:
-              │     │  fmap r2l Nothing
-              │     └─ Get diff:
-              │          cntr_expr: Nothing
-              │               expr: fmap r2l
-              └─ conv 1/9: inst
-                 └─ inst '*&*
-                    ├─ Compare result: True
-                    ├─ InstAt *&*
-                    │  ├─ Try simplifyOptFunc n=0
-                    │  ├─ Substitute instance method for inst: $c*&*
-                    │  ├─ Try simplifyOptFunc n=0
-                    │  ├─ Substitute instance for instance_method: $fMonoidalMaybe
-                    │  ├─ Try simplifyOptFunc n=0
-                    │  ├─ Substitute selector for instance_method: *&*
-                    │  └─ Try simplifyOptFunc n=0
-                    ├─ firstDiff result:
-                    │  cntr_expr:
-                    │  fmap r2l Nothing
-                    │  expr:
-                    │  (*&*) Nothing ((*&*) bs cs)
-                    └─ Get diff:
-                         cntr_expr: Nothing
-                              expr: (*&*) Nothing
-ap3LawEither ds_d2mli x :: Either e (a -> b) -> a -> Either e b
+ap3LawEither ds_d2mur x :: Either e (a -> b) -> a -> Either e b
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Left e)
     ==> (<*>) (Left e) (pure x)
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Right f)
     ==> (<*>) (Right f) (pure x)
-ap4LawEither ds_d2mly gs zs :: Either e (b -> c) -> Either e (a -> b) -> Either e a -> Either e c
+ap4LawEither ds_d2muH gs zs :: Either e (b -> c) -> Either e (a -> b) -> Either e a -> Either e c
     (<*>) ((<*>) ((<*>) (pure (.)) (Left e)) gs) zs
     ==> (<*>) (Left e) ((<*>) gs zs)
     (<*>) ((<*>) ((<*>) (pure (.)) (Right f)) (Right g)) (Right z)
@@ -264,15 +113,15 @@ ap4LawEither ds_d2mly gs zs :: Either e (b -> c) -> Either e (a -> b) -> Either 
 monLaw1 as :: Applicative f => f b -> f b
     fmap snd (pair' unit' as)
     ==> as
+app0LawArrow g h :: (a -> b) -> (e -> a) -> e -> b
+    (<*>) (pure g) h
+    ==> fmap g h
 lemmaML2 :: c -> c
-    (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2jXa ds_d2jXb -> (,) ds_d2jXa ds_d2jXb))
+    (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2k5o ds_d2k5p -> (,) ds_d2k5o ds_d2k5p))
     ==> id
 monLaw2 as :: Applicative f => f b -> f b
     fmap fst (pair' as unit')
     ==> as
-app0LawArrow g h :: (a -> b) -> (e -> a) -> e -> b
-    (<*>) (pure g) h
-    ==> fmap g h
 app2LawArrow g a :: (e -> a -> b) -> a -> e -> b
     (<*>) g (pure a)
     ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) g
@@ -283,23 +132,23 @@ app4LawArrow h g u :: (e -> b -> c) -> (e -> a -> b) -> (e -> a) -> e -> c
     (<*>) ((<*>) ((<*>) (pure (.)) h) g) u
     ==> (<*>) h ((<*>) g u)
 lemmaML3' :: a1 -> a2 -> a3 -> (a1, (a2, a3))
-    (.) (\ v_B2 -> ($) v_B2 (\ ds_d2jSI ds_d2jSJ -> (,) ds_d2jSI ds_d2jSJ)) ((.) (.) ((.) (.) (\ ds_d2jSK ds_d2jSL -> (,) ds_d2jSK ds_d2jSL)))
+    (.) (\ v_B2 -> ($) v_B2 (\ ds_d2k1z ds_d2k1A -> (,) ds_d2k1z ds_d2k1A)) ((.) (.) ((.) (.) (\ ds_d2k1B ds_d2k1C -> (,) ds_d2k1B ds_d2k1C)))
     ==> genR
 lemmaML3'' :: a1 -> a2 -> a3 -> ((a1, a2), a3)
-    (.) ((.) (\ ds_d2jSy ds_d2jSz -> (,) ds_d2jSy ds_d2jSz)) (\ ds_d2jSA ds_d2jSB -> (,) ds_d2jSA ds_d2jSB)
+    (.) ((.) (\ ds_d2k1p ds_d2k1q -> (,) ds_d2k1p ds_d2k1q)) (\ ds_d2k1r ds_d2k1s -> (,) ds_d2k1r ds_d2k1s)
     ==> \ x y z -> (,) ((,) x y) z
-app0LawCmps g ds_d2mnl :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
-    (<*>) (pure g) ds_d2mnl
-    ==> fmap g ds_d2mnl
+app0LawCmps g ds_d2mwu :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
+    (<*>) (pure g) ds_d2mwu
+    ==> fmap g ds_d2mwu
 lemmaML3''' :: a -> b -> c -> ((a, b), c)
     (.) ((.) ((.) r2l)) genR
     ==> \ x y z -> (,) ((,) x y) z
 monLaw3 as bs cs :: Applicative f => f a -> f b -> f c -> f ((a, b), c)
     fmap r2l (pair' as (pair' bs cs))
     ==> pair' (pair' as bs) cs
-app2LawCmps ds_d2mnC a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
-    (<*>) ds_d2mnC (pure a)
-    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_d2mnC
+app2LawCmps ds_d2mwL a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
+    (<*>) ds_d2mwL (pure a)
+    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_d2mwL
 app3LawCmps g a :: (Applicative f, Applicative g) => (a -> b) -> a -> Cmps f g b
     (<*>) (pure g) (pure a)
     ==> pure (g a)
@@ -318,9 +167,9 @@ lem1 g as bs :: Monoidal f => (a -> b -> c) -> f a -> f b -> f c
 lemma0 hs gs as :: Applicative f => f (b -> c) -> f (a -> b) -> f a -> f c
     (.) ((.) (<*>)) ((.) (<*>) ((<*>) (pure (.)))) hs gs as
     ==> (.) (\ v_B2 -> ($) v_B2 (<*>)) ((.) (.) ((.) (.) (<*>))) hs gs as
-app4LawCmps ds_d2moe ds_d2mof ds_d2mog :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
-    (<*>) ((<*>) ((<*>) (pure (.)) ds_d2moe) ds_d2mof) ds_d2mog
-    ==> (<*>) ds_d2moe ((<*>) ds_d2mof ds_d2mog)
+app4LawCmps ds_d2mxn ds_d2mxo ds_d2mxp :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
+    (<*>) ((<*>) ((<*>) (pure (.)) ds_d2mxn) ds_d2mxo) ds_d2mxp
+    ==> (<*>) ds_d2mxn ((<*>) ds_d2mxo ds_d2mxp)
 lem2 g hs as :: Monoidal f => (a -> b) -> f (b -> c) -> f a -> f c
     ap' hs (fmap g as)
     ==> fmap (uncurry (\ v_B2 -> (.) v_B2 g)) ((*&*) hs as)
@@ -347,126 +196,14 @@ appLaw3 g a :: Monoidal f => (a -> b) -> a -> f b
     ==> pure' (g a)
 lLemma :: ((b -> c, a -> b), a) -> c
     uncurry (uncurry (.))
-    ==> \ ds_d2jWs -> case ds_d2jWs of { (,) ds_d2jWu a -> case ds_d2jWu of { (,) g h -> g (h a) } }
-    error: conversion 1/4 of 'lLemma' (tactic eta) failed:
-           Error in analyzeEtaConv:
-           uncurry (uncurry (.))
-           └─ decl lLemma (4 conversions)
-              ├─ !! conversion 1/4 of 'lLemma' (tactic eta) failed:
-              └─ conv 1/4: eta
-                 ├─ !! conversion 1/4 of 'lLemma' (tactic eta) failed:
-                 └─ eta
-                    ├─ !! Error in analyzeEtaConv:
-                    ├─ EtaAt
-                    │  └─ !! Error in analyzeEtaConv:
-                    ├─ firstDiff result:
-                    │  cntr_expr:
-                    │  \ ds_d2jWj -> case ds_d2jWj of { (,) ds_d2jWl a -> case ds_d2jWl of { (,) g h -> uncurry (uncurry (.)) ((,) ((,) g h) a) } }
-                    │  expr:
-                    │  uncurry (uncurry (.))
-                    └─ Get diff:
-                         cntr_expr: \ ds_d2jWj -> case ds_d2jWj of { (,) ds_d2jWl a -> case ds_d2jWl of { (,) g h -> uncurry (uncurry (.)) ((,) ((,) g h) a) } }
-                              expr: uncurry (uncurry (.))
+    ==> \ ds_d2k6u -> case ds_d2k6u of { (,) ds_d2k6w a -> case ds_d2k6w of { (,) g h -> g (h a) } }
 rLemma :: ((b -> c, a -> b), a) -> c
     (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
-    ==> \ ds_d2jWQ -> case ds_d2jWQ of { (,) ds_d2jWS a -> case ds_d2jWS of { (,) g h -> g (h a) } }
-    error: conversion 1/8 of 'rLemma' (tactic eta) failed:
-           Error in analyzeEtaConv:
-           (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
-           └─ decl rLemma (8 conversions)
-              ├─ !! conversion 1/8 of 'rLemma' (tactic eta) failed:
-              └─ conv 1/8: eta
-                 ├─ !! conversion 1/8 of 'rLemma' (tactic eta) failed:
-                 └─ eta
-                    ├─ !! Error in analyzeEtaConv:
-                    ├─ EtaAt
-                    │  └─ !! Error in analyzeEtaConv:
-                    ├─ firstDiff result:
-                    │  cntr_expr:
-                    │  \ ds_d2jWv -> case ds_d2jWv of { (,) ds_d2jWx a -> case ds_d2jWx of { (,) g h -> (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r ((,) ((,) g h) a) } }
-                    │  expr:
-                    │  (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
-                    └─ Get diff:
-                         cntr_expr: \ ds_d2jWv -> case ds_d2jWv of { (,) ds_d2jWx a -> case ds_d2jWx of { (,) g h -> (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r ((,) ((,) g h) a) } }
-                              expr: (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
+    ==> \ ds_d2k6Y -> case ds_d2k6Y of { (,) ds_d2k70 a -> case ds_d2k70 of { (,) g h -> g (h a) } }
 lrLemma :: ((b -> c, a -> b), a) -> c
     uncurry (uncurry (.))
     ==> (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
-    error: conversion 1/2 of 'lrLemma' (tactic prop) failed:
-           Unexpected postulate. Not found match with comment `ProofsMonoidal.lLemma`
-           └─ decl lrLemma (2 conversions)
-              ├─ !! conversion 1/2 of 'lrLemma' (tactic prop) failed:
-              └─ conv 1/2: prop
-                 ├─ !! conversion 1/2 of 'lrLemma' (tactic prop) failed:
-                 └─ prop 'lLemma
-                    ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.lLemma`
-                    ├─ firstDiff result:
-                    │  cntr_expr:
-                    │  \ ds_d2jWT -> case ds_d2jWT of { (,) ds_d2jWV a -> case ds_d2jWV of { (,) g h -> g (h a) } }
-                    │  expr:
-                    │  uncurry (uncurry (.))
-                    └─ Get diff:
-                         cntr_expr: \ ds_d2jWT -> case ds_d2jWT of { (,) ds_d2jWV a -> case ds_d2jWV of { (,) g h -> g (h a) } }
-                              expr: uncurry (uncurry (.))
 appLaw4' gs hs as :: Monoidal f => f (b -> c) -> f (a -> b) -> f a -> f c
     ap' (ap' (ap' (pure' (.)) gs) hs) as
     ==> ap' gs (ap' hs as)
-    error: conversion 4/9 of 'appLaw4'' (tactic prop) failed:
-           Unexpected postulate. Not found match with comment `ProofsMonoidal.lrLemma`
-           └─ decl appLaw4' (9 conversions)
-              ├─ !! conversion 4/9 of 'appLaw4'' (tactic prop) failed:
-              ├─ conv 4/9: prop
-              │  ├─ !! conversion 4/9 of 'appLaw4'' (tactic prop) failed:
-              │  └─ prop 'lrLemma
-              │     ├─ !! Unexpected postulate. Not found match with comment `ProofsMonoidal.lrLemma`
-              │     ├─ firstDiff result:
-              │     │  cntr_expr:
-              │     │  fmap ((.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r) ((*&*) ((*&*) gs hs) as)
-              │     │  expr:
-              │     │  uncurry (uncurry (.))
-              │     └─ Get diff:
-              │          cntr_expr: (.)
-              │               expr: uncurry
-              ├─ conv 3/9: prop
-              │  └─ prop 'lem1
-              │     ├─ Compare result: True
-              │     ├─ RuleAt lem1
-              │     │  ├─ Try simplifyOptFunc n=0
-              │     │  └─ Rule fired:["lem1"]
-              │     ├─ firstDiff result:
-              │     │  cntr_expr:
-              │     │  fmap (uncurry (uncurry (.))) ((*&*) ((*&*) gs hs) as)
-              │     │  expr:
-              │     │  ap' (fmap (uncurry (.)) ((*&*) gs hs)) as
-              │     └─ Get diff:
-              │          cntr_expr: fmap
-              │               expr: ap'
-              ├─ conv 2/9: prop
-              │  └─ prop 'lem1
-              │     ├─ Compare result: True
-              │     ├─ RuleAt lem1
-              │     │  ├─ Try simplifyOptFunc n=0
-              │     │  └─ Rule fired:["lem1"]
-              │     ├─ firstDiff result:
-              │     │  cntr_expr:
-              │     │  ap' (fmap (uncurry (.)) ((*&*) gs hs)) as
-              │     │  expr:
-              │     │  ap' (fmap (.) gs) hs
-              │     └─ Get diff:
-              │          cntr_expr: fmap
-              │               expr: ap'
-              └─ conv 1/9: prop
-                 └─ prop 'appLaw0
-                    ├─ Compare result: True
-                    ├─ RuleAt appLaw0
-                    │  ├─ Try simplifyOptFunc n=0
-                    │  └─ Rule fired:["appLaw0"]
-                    ├─ firstDiff result:
-                    │  cntr_expr:
-                    │  ap' (ap' (fmap (.) gs) hs) as
-                    │  expr:
-                    │  ap' (pure' (.)) gs
-                    └─ Get diff:
-                         cntr_expr: fmap
-                              expr: ap'
-proved: 56, failed: 8
+proved: 64, failed: 0

@@ -78,7 +78,7 @@ import GHC.Utils.Outputable ( withPprStyle, defaultUserStyle )
 import Control.Monad.State.Lazy ( StateT, gets, modify )
 import Control.Monad ( when )
 import Control.Monad.Except ( ExceptT, MonadError(..) )
-import Data.List ( find, intercalate )
+import Data.List ( find, intercalate, unsnoc )
 import Data.Maybe ( isJust )
 
 import Log ( LogNode(..) )
@@ -611,7 +611,66 @@ kernelStep src proposed target =
           Lam v1 (App f (Var v2))
             | v1 == v2, not (v1 `elemVarSet` exprFreeVars f) ->
                 return (plugCtx ctx diff_expr, plugCtx ctx f)
+          Lam p tree@(Case (Var p') _ _ _)
+            | p == p', Just f <- caseEtaFn p tree ->
+                return (plugCtx ctx diff_expr, plugCtx ctx f)
           _ -> throwError $ "Error in analyzeEtaConv:\n" ++ prettyExpr diff_expr
+
+    -- Case-eta: the @f@ of @\\p -> case p of {…} ≡ f@, where every leaf
+    -- of the (desugared pattern-lambda) case tree applies the same @f@
+    -- to the scrutinee rebuilt from its path's pattern binders. Sound on
+    -- well-typed Core: a case is exhaustive and along each path the
+    -- rebuild is bound to the scrutinee by the match itself. Any default
+    -- or literal leaf contributes a failing path, killing the conversion.
+    caseEtaFn :: Var -> CoreExpr -> Maybe CoreExpr
+    caseEtaFn p tree@(Case (Var q) _ _ alts)
+      | p == q
+      , Just fs@(f : rest) <- mapM leafFn (treePaths [] alts)
+      , all (alphaEq f) rest
+      , all noTreeBndrs fs
+      = Just f
+      where
+        tree_bndrs = p : treeBndrs tree
+        noTreeBndrs g = not (any (`elemVarSet` exprFreeVars g) tree_bndrs)
+
+        -- every variable the case tree binds
+        treeBndrs :: CoreExpr -> [Var]
+        treeBndrs (Case _ b _ as) =
+          b : concatMap (\(Alt _ bs r) -> bs ++ treeBndrs r) as
+        treeBndrs _ = []
+
+        -- root-to-leaf paths; a frame is (constructor, binders, the
+        -- binder the next case matches on), the leaf alt ends the path
+        treePaths frames (Alt (DataAlt dc) bs r : alts) = case r of
+          Case (Var b) _ _ inner | b `elemVarSet` mkVarSet bs ->
+            treePaths (frames ++ [(dc, bs, Just b)]) inner ++ treePaths frames alts
+          _ -> (frames ++ [(dc, bs, Nothing)], r) : treePaths frames alts
+        treePaths frames (Alt _ _ r : alts) = (frames, r) : treePaths frames alts
+        treePaths _ [] = []
+
+        leafFn (frames, body) = do
+          let (fun, args) = collectArgs body
+          (fargs, rebuild) <- unsnoc args
+          case rebuilds frames rebuild of
+            True  -> Just (mkCoreApps fun fargs)
+            False -> Nothing
+
+        -- does @e@ rebuild the scrutinee along the path? every frame's
+        -- constructor applied to its binders; the continuing binder's
+        -- slot holds the rest of the path, the others the bare binders
+        rebuilds ((dc, bs, mb) : more) e =
+          case collectArgs e of
+            (Var v, cargs)
+              | Just dc' <- isDataConId_maybe v, dc' == dc
+              , targs <- filter (not . isTypeArg) cargs
+              , length targs == length bs
+              -> and (zipWith slot bs targs)
+              where
+                slot b arg | Just b == mb = rebuilds more arg
+                           | otherwise    = alphaEq arg (Var b)
+            _ -> False
+        rebuilds _ _ = False
+    caseEtaFn _ _ = Nothing
 
     -- the function applied at a rewrite site, for a scope header
     headFunc e = case collectArgs e of
