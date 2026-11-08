@@ -7,6 +7,7 @@ module Main (main) where
 
 import Control.Exception (SomeException, displayException, try)
 import Control.Monad (forM, when)
+import Data.Char (isAlphaNum, isDigit)
 import Data.List (sort)
 import System.Directory
     ( createDirectoryIfMissing
@@ -67,18 +68,29 @@ runGolden update example = do
   exists <- doesFileExist goldenFile
   if update || not exists
     then do
-      writeFile goldenFile actual
+      writeFile goldenFile (canonicalize actual)
       putStrLn $ "    " ++ (if exists then "UPDATED" else "CREATED") ++ " " ++ goldenFile
       return (example, True)
     else do
       expected <- readFile goldenFile
-      if expected == actual
+      if canonicalize expected == canonicalize actual
         then do
           putStrLn "    OK"
           return (example, True)
         else do
-          reportDiff goldenFile expected actual
+          reportDiff goldenFile (canonicalize expected) (canonicalize actual)
           return (example, False)
+
+-- | Canonicalize the unique suffix of GHC-generated dictionary binders
+-- (@ds_d1B7J@). It depends on how many GHC sessions ran before this one
+-- in the same process, so the raw names would make golden output depend
+-- on the set of examples checked before the given one. The @_d@ + digit
+-- shape never occurs in user-written names.
+canonicalize :: String -> String
+canonicalize [] = []
+canonicalize ('_' : 'd' : b : rest)
+  | isDigit b = '_' : 'd' : '#' : canonicalize (dropWhile isAlphaNum rest)
+canonicalize (c : rest) = c : canonicalize rest
 
 -- | Run the checker, turning a crash into text so it can be golden-tested too
 runChecker :: FilePath -> IO String

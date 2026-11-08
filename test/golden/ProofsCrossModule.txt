@@ -1,0 +1,12 @@
+ANALYZING FILE: examples/ProofsCrossModule.hs
+
+compIdNeutralHere f :: (a -> b) -> a -> b
+    comp id' f
+    ==> f
+compIdNeutral f :: (a -> b) -> a -> b
+    comp id' f
+    ==> f
+propCompIdNeutral f :: (a -> b) -> a -> b
+    comp id' f
+    ==> f
+proved: 3, failed: 0

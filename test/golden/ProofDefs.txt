@@ -1,0 +1,6 @@
+ANALYZING FILE: examples/ProofDefs.hs
+
+compIdNeutral f :: (a -> b) -> a -> b
+    comp id' f
+    ==> f
+proved: 1, failed: 0

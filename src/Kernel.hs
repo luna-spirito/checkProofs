@@ -983,7 +983,7 @@ getBodyByFuncId func_id =
   do
     let (fl_id, stDefs) = case nameModule_maybe (idName func_id) of
           Just modl | showSDocUnsafe (ppr modl) == "ProofBase" -> (localiseId func_id, st_base_defs)
-          _                                                    -> (func_id, st_funcdefs)
+          _                                                    -> (localiseId func_id, st_funcdefs)
     func_defs <- gets stDefs
     case lookup func_id func_defs of
       Just func_body -> return (fl_id, func_body)
