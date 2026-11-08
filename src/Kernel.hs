@@ -13,10 +13,10 @@ libraries, never on the tactic layer. It provides:
 * 'Theorem': a proved equation. The type is abstract outside this
   module, and the only ways to obtain a theorem are the kernel API —
   'kernelStep' (one validated rewrite step), 'kernelBeta' (conversion
-  by the trusted normalizer), 'postThm' (a postulated axiom) and the
-  compositors 'transThm' and 'symThm'. A bug in the untrusted tactic
-  layer ("CheckProofs") can only make a proof fail, never produce a
-  false theorem.
+  by the trusted normalizer), 'postThm' (a postulated axiom),
+  'casesThm' (exhaustive case analysis) and the compositors 'transThm'
+  and 'symThm'. A bug in the untrusted tactic layer ("CheckProofs")
+  can only make a proof fail, never produce a false theorem.
 * trusted rule services built on GHC's own rewriting machinery:
   definitional unfolding via @substExpr@, postulate rules via
   @lookupRule@, normalization via @simpleOptExpr@
@@ -38,8 +38,6 @@ module Kernel
   , Theorem
   , thmLeft
   , thmRight
-    -- * Proof terms (opaque)
-  , Prf
     -- * Proposed steps
   , Pf(..)
     -- * Kernel API: the only theorem constructors
@@ -48,6 +46,10 @@ module Kernel
   , postThm
   , transThm
   , symThm
+  , casesThm
+    -- * Case-split support ('casesThm' and the branch extraction)
+  , caseSplitLeaves
+  , substVars
     -- * Site selection support (verified by 'kernelStep')
   , Ctx(..)
   , alphaEq
@@ -65,6 +67,7 @@ module Kernel
   ) where
 
 import GHC.Core
+import GHC.Core.DataCon ( dataConWorkId, dataConWrapId, dataConRepArgTys )
 import GHC.Core.Map.Type (DeBruijn(..), deBruijnize, extendCME, extendCMEs
                          , emptyCME, lookupCME, CmEnv
                          , eqDeBruijnType, eqDeBruijnVar)
@@ -76,7 +79,7 @@ import GHC.Plugins hiding (getModule, appPrec)
 import GHC.Utils.Outputable ( withPprStyle, defaultUserStyle )
 
 import Control.Monad.State.Lazy ( StateT, gets, modify )
-import Control.Monad ( when )
+import Control.Monad ( when, unless )
 import Control.Monad.Except ( ExceptT, MonadError(..) )
 import Data.List ( find, intercalate, unsnoc )
 import Data.Maybe ( isJust )
@@ -535,19 +538,12 @@ data Pf
     -- @L v1 .. vn = R v1 .. vn@ the kernel derives @F = G@ between
     -- the eta-collapsed sides and rewrites @F@ to @G@ at @site@
 
--- | Kernel proof term: how a theorem was derived.
-data Prf
-  = StepPrf Pf        -- ^ one kernel-validated rewrite step
-  | BetaPrf           -- ^ the trusted normalizer proved the conversion
-  | AxiomPrf          -- ^ postulated equation
-  | TransPrf Prf Prf  -- ^ @a ≡ b@ and @b ≡ c@ prove @a ≡ c@
-  | SymPrf Prf        -- ^ @a ≡ b@ proves @b ≡ a@
-
 -- | A proved equation. Abstract outside this module: every value is
--- produced by the kernel API.
+-- produced by the kernel API, and the value's existence is the
+-- certificate — the API performs the checks when it builds one. The
+--orem carries no proof term to inspect or reconstruct.
 data Theorem = Theorem
   { thmLeft  :: CoreExpr
-  , thmPrf   :: Prf
   , thmRight :: CoreExpr
   }
 
@@ -566,7 +562,7 @@ kernelStep src proposed target =
         "\n  lhs: " ++ prettyExpr lhs ++ "\n"
       else do
         cmpCnvrs target rhs
-        return Theorem { thmLeft = src, thmPrf = StepPrf proposed, thmRight = target }
+        return Theorem { thmLeft = src, thmRight = target }
 
   where
     checkStep step = case step of
@@ -728,22 +724,18 @@ kernelBeta ctl e =
     n_ctl <- simplifyOptFunc ctl
     n_e   <- simplifyOptFunc e
     cmpCnvrs n_ctl n_e
-    return Theorem { thmLeft = ctl, thmPrf = BetaPrf, thmRight = e }
+    return Theorem { thmLeft = ctl, thmRight = e }
 
 -- | A postulated equation: assumed, not derived.
 postThm :: CoreExpr -> CoreExpr -> Theorem
-postThm l r = Theorem { thmLeft = l, thmPrf = AxiomPrf, thmRight = r }
+postThm l r = Theorem { thmLeft = l, thmRight = r }
 
 -- | Transitivity: @a ≡ b@ and @b ≡ c@ prove @a ≡ c@; the middle
 -- terms must agree.
 transThm :: Theorem -> Theorem -> KernelM Theorem
 transThm tl tr
   | alphaEq (thmRight tl) (thmLeft tr) =
-      return Theorem
-        { thmLeft  = thmLeft tl
-        , thmPrf   = TransPrf (thmPrf tl) (thmPrf tr)
-        , thmRight = thmRight tr
-        }
+      return Theorem { thmLeft = thmLeft tl, thmRight = thmRight tr }
   | otherwise = throwError $
       "Internal error. Transitivity on non-matching middle terms." ++
       "\n  " ++ prettyString (thmRight tl) ++
@@ -751,8 +743,226 @@ transThm tl tr
 
 -- | Symmetry of equality.
 symThm :: Theorem -> Theorem
-symThm thm =
-  Theorem { thmLeft = thmRight thm, thmPrf = SymPrf (thmPrf thm), thmRight = thmLeft thm }
+symThm thm = Theorem { thmLeft = thmRight thm, thmRight = thmLeft thm }
+
+---- CASE SPLIT
+-- | Capture-avoiding substitution of variables. The case-split
+-- machinery uses it on both sides: the branch-chain extraction in
+-- "CheckProofs" substitutes the tree-path commitments into the branch
+-- lines, and 'casesThm' computes the expected endpoints with the very
+-- same function, so the two cannot disagree.
+substVars :: [(Var, CoreExpr)] -> CoreExpr -> CoreExpr
+substVars sub e = substExpr subst e
+  where
+    frees = foldr (unionVarSet . exprFreeVars) (exprFreeVars e) (map snd sub)
+    scope = mkInScopeSet (frees `unionVarSet` mkVarSet (map fst sub))
+    subst = mkOpenSubst scope sub
+
+-- | Live leaves of a case-split tree: for each one, the commitments
+-- its tree path makes about the split's variables and the leaf body
+-- (the branch chain as written). A path commits a variable when a
+-- case refines it to a constructor (a default alternative commits to
+-- the one remaining constructor, if that has no fields); a path whose
+-- alternative is contradicted by the commitments so far is dead and
+-- contributes no leaf; a path that evaluates to bottom (@case … of
+-- {}@) is vacuous. The compilation may break the tree up by join
+-- points: a jump to (or a saturated application of) a known join
+-- continues the walk in the join's body with the jump site's
+-- commitments, so the branches of the join unreachable from this
+-- site die here.
+--
+-- Every node's alternatives must cover its type's constructors (or
+-- have a default), so for every value of the split's variables some
+-- leaf — a proof or a bottom — is reached; this is what makes
+-- 'casesThm' sound.
+caseSplitLeaves :: [(Var, CoreExpr)] -> CoreExpr
+                -> Either String [([(Var, CoreExpr)], CoreExpr)]
+caseSplitLeaves js expr =
+  do
+    (js', tree) <- stripJoins js expr
+    leaves      <- node js' [] (exprFreeIdsList tree) tree
+    Right (dedupe leaves)
+  where
+    -- leading non-recursive let-bindings: join points of the case
+    -- compilation, the tree's jumps refer to them
+    stripJoins acc (Let (NonRec j rhs) body) = stripJoins ((j, rhs) : acc) body
+    stripJoins _ (Let (Rec _) _) = Left "case split: recursive let in a case line"
+    stripJoins acc body = Right (acc, body)
+
+    -- one node of the walk: @body@ runs under the commitments @rho@
+    node js rho cand body = case body of
+      Let (NonRec j rhs) b -> node ((j, rhs) : js) rho cand b
+      Let (Rec _) _        -> Left "case split: recursive let in the case tree"
+      Case _ _ _ []        -> Right []   -- @case e of {}: bottom, vacuous
+      _ | (Var j, jargs) <- collectArgsNoCast body
+        -- a jump into a join point: walk the join's body with its
+        -- binders mapped to the jump site's arguments and the jump
+        -- site's commitments (a branch of the join unreachable from
+        -- this site dies on the commitments here)
+        , Just jrhs <- assoc j js ->
+          let (jbs, jbody) = leadingLams [] jrhs
+          in if length jbs == length jargs
+               then node js rho cand (substVars (zip jbs jargs) jbody)
+               else Left "case split: jump with the wrong number of arguments"
+        -- an inlined join point: the same walk by beta-reduction
+        | (lf, largs) <- collectArgsNoCast body
+        , (lbs, lbody) <- leadingLams [] lf
+        , not (null lbs), length lbs == length largs ->
+          node js rho cand (substVars (zip lbs largs) lbody)
+      Case (Var v) _ _ node_alts
+        | Just w <- assoc v rho -> refine js rho cand w node_alts
+        | v `elem` cand         -> refine js ((v, Var v) : rho) cand (Var v) node_alts
+        | otherwise -> Left ("case split: case on a binder not determined by the split:\n"
+                             ++ prettyExpr body)
+      Case scrut _ _ node_alts
+        | (Var f, _) <- collectArgs scrut, isJust (isDataConId_maybe f) ->
+            refine js rho cand scrut node_alts
+        | otherwise -> Left ("case split: unsupported scrutinee:\n" ++ prettyExpr scrut)
+      _ -> Right [(commit rho cand, body)]
+
+    leadingLams acc (Lam b e) = leadingLams (b : acc) e
+    leadingLams acc e = (reverse acc, e)
+
+    -- the alternatives refining the determined form @w@: at a known
+    -- constructor only the matching alternative (or the default) is
+    -- live; the rest of the tree is dead there
+    refine js rho cand w alts =
+      do
+        cover w alts
+        let live = case conForm w of
+              Just (Right (f, _)) ->
+                let matches (Alt (DataAlt c) _ _) = isDataConId_maybe f == Just c
+                    matches _ = False
+                in case find matches alts of
+                     Just a  -> [a]
+                     Nothing -> filter isDefaultAlt alts
+              _ -> alts
+        when (null live) $ throwError
+          "case split: no alternative matches the scrutinee of the case"
+        concat <$> mapM (alt js rho cand w alts) live
+
+    -- per-node coverage: a default alternative covers the rest; a
+    -- variable node must match every constructor of its type, a
+    -- constructor-scrutinee node is decided already
+    cover w alts = case w of
+      Var u
+        | any isDefaultAlt alts -> Right ()
+        | otherwise ->
+            case splitTyConApp_maybe (idType u) of
+              Just (tc, _) | all covered (tyConDataCons tc) -> Right ()
+              _ -> Left ("case split: the alternatives of the case on "
+                         ++ prettyString u ++ " do not cover its type")
+        where
+          covered c = any matches alts
+            where matches (Alt (DataAlt c') _ _) = dataConWorkId c' == dataConWorkId c
+                  matches _ = False
+      _ -> Right ()
+
+    alt js rho cand w alts (Alt DEFAULT [] body) =
+      maybe (node js rho cand body)
+            (\(u, cu) -> node js (extend rho u cu) cand body)
+            (defCommit w alts)
+    alt _ _ _ _ _ (Alt (LitAlt _) _ _) = Left "case split: literal alternative"
+    alt js rho cand w _ (Alt (DataAlt c) bs body) = case conForm w of
+      Just (Left u) ->
+        -- commitment: the refined variable is this constructor
+        -- applied to the alternative's binders
+        conInst u c bs >>= \cu ->
+          node js (extend rho u cu ++ map (\b -> (b, Var b)) bs) cand body
+      Just (Right (f, args))
+        | isDataConId_maybe f == Just c ->
+            let targs = filter (not . isTypeArg) args
+            in if length targs == length bs
+                 then node js (extends rho (zip bs targs)) cand body
+                 else Left "case split: constructor application does not match its alternative"
+        | otherwise -> Right []   -- dead path
+      Nothing -> Left ("case split: case on an undetermined term:\n" ++ prettyExpr w)
+
+    -- what a default alternative pins its variable to: the one
+    -- constructor no written alternative matches, when there is
+    -- exactly one and it has no fields
+    defCommit w alts = case w of
+      Var u -> case splitTyConApp_maybe (idType u) of
+        Just (tc, tys) ->
+          let taken c = any (\a -> case a of
+                               Alt (DataAlt c') _ _ -> getUnique c' == getUnique c
+                               _ -> False) alts
+              remaining = filter (not . taken) (tyConDataCons tc)
+          in case remaining of
+               [c] | null (dataConRepArgTys c) ->
+                 Just (u, mkCoreApps (Var (dataConWrapId c)) (map Type tys))
+               _ -> Nothing
+        _ -> Nothing
+      _ -> Nothing
+
+    -- the committed form of @u@: its type's constructor applied to
+    -- the alternative's binders
+    conInst u c bs = case splitTyConApp_maybe (idType u) of
+      Just (tc, tys) | tc == dataConTyCon c ->
+        Right (mkCoreApps (Var (dataConWrapId c)) (map Type tys ++ map Var bs))
+      _ -> Left ("case split: " ++ prettyString (dataConWrapId c)
+                 ++ " does not refine " ++ prettyString u)
+
+    -- @Left u@: a variable; @Right (f, args)@: a saturated
+    -- constructor application
+    conForm :: CoreExpr -> Maybe (Either Var (Id, [CoreExpr]))
+    conForm (Var v) = Just (Left v)
+    conForm e | (Var f, args) <- collectArgs e
+              , isJust (isDataConId_maybe f) = Just (Right (f, args))
+    conForm _ = Nothing
+
+    extend rho u w = (u, w) : filter ((/= u) . fst) rho
+    extends rho subs = foldl (\r (u, w) -> extend r u w) rho subs
+
+    -- the split's commitments so far: every candidate refined away
+    -- from itself
+    commit rho cand = [(v, w) | v <- cand, Just w <- [assoc v rho], not (isSelf v w)]
+    isSelf v (Var u) = u == v
+    isSelf _ _ = False
+
+    assoc v xs = case find ((== v) . fst) xs of
+      Just (_, w) -> Just w
+      Nothing     -> Nothing
+
+    -- jump sites can reach the same leaf through several paths; one
+    -- leaf per distinct (commitments, body) pair
+    dedupe = foldr keep []
+    keep l@(s, b) acc
+      | any (sameLeaf l) acc = acc
+      | otherwise = l : acc
+    sameLeaf (s1, b1) (s2, b2) =
+      alphaEq b1 b2 && length s1 == length s2 &&
+      all (\(v, w) -> any (\(v', w') -> v == v' && alphaEq w w') s2) s1
+
+-- | Case-split theorem: @lhs ≡ rhs@ because the case expression
+-- splits exhaustively over its variables and every live leaf proves
+-- the substitution instance of the two outer lines ('substVars'
+-- computes the instances). Exhaustivity is checked node by node
+-- during the walk in 'caseSplitLeaves': every node's alternatives
+-- must cover the node's type or have a default, so for every value of
+-- the split's variables some leaf — a branch theorem or a bottom
+-- path — discharges the obligation. The branch theorems are in
+-- live-leaf order, as returned by 'caseSplitLeaves'; @js@ are the
+-- join points the case line's tree may jump to.
+casesThm :: [(Var, CoreExpr)] -> CoreExpr -> CoreExpr -> CoreExpr
+         -> [Theorem] -> KernelM Theorem
+casesThm js case_expr lhs rhs branch_thms =
+  do
+    leaves <- either throwError pure (caseSplitLeaves js case_expr)
+    when (length leaves /= length branch_thms) $ throwError $
+      "Case split: the tree has " ++ show (length leaves) ++
+      " live leaves, but " ++ show (length branch_thms) ++ " branch proofs."
+    mapM_ (uncurry leafCheck) (zip leaves branch_thms)
+    return Theorem { thmLeft = lhs, thmRight = rhs }
+  where
+    leafCheck (sub, _) thm =
+      let l' = substVars sub lhs
+          r' = substVars sub rhs
+      in unless (alphaEq (thmLeft thm) l' && alphaEq (thmRight thm) r') $
+           throwError $
+             "Case-split branch proves other endpoints." ++
+             "\n  expected: " ++ prettyExpr l' ++ "\n       ==: " ++ prettyExpr r' ++
+             "\n  proved:   " ++ prettyExpr (thmLeft thm) ++ "\n       ==: " ++ prettyExpr (thmRight thm)
 
 -- | Guard for 'RuleAt': the fired rule must come from the registry.
 checkRegistered :: PostlDef -> KernelM ()

@@ -9,6 +9,7 @@ module AstInfo
   , nameRefFromCore
   , annNameRefs
   , Conversion(..)
+  , convrSteps
   , DeclConversions
   , DeclReport(..)
   , Report
@@ -84,8 +85,23 @@ data Conversion = Conversion {
   cn_rhs  :: CoreExpr,
 
   -- | Tactic annotation: desugared expression of type @Tactic@.
-  cn_ann  :: Maybe CoreExpr
+  cn_ann  :: Maybe CoreExpr,
+
+  -- | @Just (case_expr, branches)@ marks a case-split step: the
+  -- conversion connects the lines on both sides of a bare case line.
+  -- @branches@ are the per-leaf branch chains, each line already
+  -- substituted along its tree-path commitments (the split's kernel
+  -- service computes the expected endpoints with the very same
+  -- substitution). The step is proved by 'Kernel.casesThm', which
+  -- verifies the split's coverage and that every branch proves the
+  -- substitution instance of the outer lines.
+  cn_split :: Maybe (CoreExpr, [[Conversion]])
 }
+
+-- | The conversion and, for a case split, every branch step: the
+-- conversions whose annotations the checker must load.
+convrSteps :: Conversion -> [Conversion]
+convrSteps c = c : maybe [] (concat . snd) (cn_split c)
 
 -- | All conversions associated with a declaration identifier.
 --

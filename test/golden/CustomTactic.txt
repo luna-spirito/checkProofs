@@ -9,10 +9,10 @@ revBetaChar :: Char
 failChar :: Char
     C# 'a'#
     ==> C# 'b'#
-    error: conversion 1/1 of 'failChar' (tactic never) failed:
+    error: conversion 1/1 of 'failChar' (never) failed:
            Tactic never gave no proof.
            └─ decl failChar (1 conversions)
-              ├─ !! conversion 1/1 of 'failChar' (tactic never) failed:
+              ├─ !! conversion 1/1 of 'failChar' (never) failed:
               └─ conv 1/1: never
-                 └─ !! conversion 1/1 of 'failChar' (tactic never) failed:
+                 └─ !! conversion 1/1 of 'failChar' (never) failed:
 proved: 2, failed: 1

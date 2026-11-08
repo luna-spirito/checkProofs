@@ -271,23 +271,46 @@ mono2LawMaybe (Just x) =
 
 {-
 -- (3) Associativity
-fmap r2l (as *&* (bs *&* cs)) ==== (as *&* bs) *&* cs 
+fmap r2l (as *&* (bs *&* cs)) ==== (as *&* bs) *&* cs
 -}
+-- Один общий закон вместо двух частных цепочек: case-split по всем
+-- трём аргументам, каждая ветка — своя подцепочка; непокрытых
+-- случаев больше нет, и регистрируется именно общее утверждение.
+-- Ветки разворачиваются изнутри наружу: каждый T.inst переписывает
+-- сайт, чей скрутиней уже известный конструктор.
 mono3LawMaybe :: Maybe a -> Maybe b -> Maybe c -> Maybe ((a, b), c)
-mono3LawMaybe Nothing bs cs =
-     fmap r2l (Nothing *&* (bs *&* cs)) --. T.inst '(*&*)
- === fmap r2l Nothing                   --. T.inst 'fmap
- === Nothing                            --. T.reversed (T.inst '(*&*))
- === Nothing *&* cs                     --. T.reversed (T.inst '(*&*))
- === (Nothing *&* bs) *&* cs            --. T.qed
-mono3LawMaybe (Just a) (Just b) (Just c) =
-     fmap r2l (Just a *&* (Just b *&* Just c)) --. T.inst '(*&*)
- === fmap r2l (Just a *&* Just (b,c))          --. T.inst '(*&*)
- === fmap r2l (Just (a,(b,c)))                 --. T.inst 'fmap
- ===  Just (r2l (a,(b,c)))                     --. T.def 'r2l
- ===  Just ((a,b),c)                           --. T.reversed (T.inst '(*&*))
- === Just (a,b) *&* Just c                     --. T.reversed (T.inst '(*&*))
- === (Just a *&* Just b) *&* Just c            --. T.qed
+mono3LawMaybe as bs cs =
+     fmap r2l (as *&* (bs *&* cs))
+ === case (as, bs, cs) of
+       (Nothing, _, _) ->
+            fmap r2l (Nothing *&* (bs *&* cs))        --. T.inst '(*&*)
+        === fmap r2l Nothing                          --. T.inst 'fmap
+        === Nothing                                   --. T.reversed (T.inst '(*&*))
+        === Nothing *&* cs                            --. T.reversed (T.inst '(*&*))
+        === (Nothing *&* bs) *&* cs
+       (Just a, Nothing, _) ->
+            fmap r2l (Just a *&* (Nothing *&* cs))    --. T.inst '(*&*)
+        === fmap r2l (Just a *&* Nothing)             --. T.inst '(*&*)
+        === fmap r2l Nothing                          --. T.inst 'fmap
+        === Nothing                                   --. T.reversed (T.inst '(*&*))
+        === Nothing *&* cs                            --. T.reversed (T.inst '(*&*))
+        === (Just a *&* Nothing) *&* cs
+       (Just a, Just b, Nothing) ->
+            fmap r2l (as *&* (bs *&* Nothing))        --. T.inst '(*&*)
+        === fmap r2l (as *&* Nothing)                 --. T.inst '(*&*)
+        === fmap r2l Nothing                          --. T.inst 'fmap
+        === Nothing                                   --. T.reversed (T.inst '(*&*))
+        === Just (a,b) *&* Nothing                    --. T.reversed (T.inst '(*&*))
+        === (as *&* bs) *&* Nothing
+       (Just a, Just b, Just c) ->
+            fmap r2l (Just a *&* (Just b *&* Just c)) --. T.inst '(*&*)
+        === fmap r2l (Just a *&* Just (b,c))          --. T.inst '(*&*)
+        === fmap r2l (Just (a,(b,c)))                 --. T.inst 'fmap
+        ===  Just (r2l (a,(b,c)))                     --. T.def 'r2l
+        ===  Just ((a,b),c)                           --. T.reversed (T.inst '(*&*))
+        === Just (a,b) *&* Just c                     --. T.reversed (T.inst '(*&*))
+        === (Just a *&* Just b) *&* Just c
+ === (as *&* bs) *&* cs                               --. T.qed
 
 -------------------------------------------------------------
 -- Всякий аппликативный функтор моноидален.

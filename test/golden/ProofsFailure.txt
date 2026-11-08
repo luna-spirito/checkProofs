@@ -3,7 +3,7 @@ ANALYZING FILE: examples/ProofsFailure.hs
 monad2LawArrow_wrongDef f :: (a -> a) -> a -> a
     (>>=) f return
     ==> f
-    error: conversion 2/4 of 'monad2LawArrow_wrongDef' (tactic inst) failed:
+    error: conversion 2/4 of 'monad2LawArrow_wrongDef' (inst) failed:
            Error. Not equal.
 
            Expected: \ r -> myConst (f r) r
@@ -11,9 +11,9 @@ monad2LawArrow_wrongDef f :: (a -> a) -> a -> a
                Got: \ r -> const (f r) r
 
            └─ decl monad2LawArrow_wrongDef (4 conversions)
-              ├─ !! conversion 2/4 of 'monad2LawArrow_wrongDef' (tactic inst) failed:
+              ├─ !! conversion 2/4 of 'monad2LawArrow_wrongDef' (inst) failed:
               ├─ conv 2/4: inst
-              │  ├─ !! conversion 2/4 of 'monad2LawArrow_wrongDef' (tactic inst) failed:
+              │  ├─ !! conversion 2/4 of 'monad2LawArrow_wrongDef' (inst) failed:
               │  └─ inst 'return
               │     ├─ !! Error. Not equal.
               │     ├─ EXPR: \ r -> const (f r) r
@@ -67,7 +67,7 @@ composeLeftNeutral f :: (a -> b) -> a -> b
 fish2_skipStep k :: AltMonad m => (a -> m b) -> a -> m b
     (>=>..) k ret
     ==> k
-    error: conversion 1/3 of 'fish2_skipStep' (tactic def) failed:
+    error: conversion 1/3 of 'fish2_skipStep' (def) failed:
            Error. Not equal.
 
            Expected: (.) ((.) joi (fmap ret)) k
@@ -75,9 +75,9 @@ fish2_skipStep k :: AltMonad m => (a -> m b) -> a -> m b
                Got: (.) joi ((.) (fmap ret) k)
 
            └─ decl fish2_skipStep (3 conversions)
-              ├─ !! conversion 1/3 of 'fish2_skipStep' (tactic def) failed:
+              ├─ !! conversion 1/3 of 'fish2_skipStep' (def) failed:
               └─ conv 1/3: def
-                 ├─ !! conversion 1/3 of 'fish2_skipStep' (tactic def) failed:
+                 ├─ !! conversion 1/3 of 'fish2_skipStep' (def) failed:
                  └─ def '>=>..
                     ├─ !! Error. Not equal.
                     ├─ EXPR: (.) joi ((.) (fmap ret) k)
