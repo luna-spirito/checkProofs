@@ -1,0 +1,6 @@
+ANALYZING FILE: examples/ExternalDefs.hs
+
+notFalse :: Bool
+    not False
+    ==> True
+proved: 1, failed: 0

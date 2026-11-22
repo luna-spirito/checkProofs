@@ -51,7 +51,7 @@ GHCi> [1,2] *&* [3,4,5]
 [(1,3),(1,4),(1,5),(2,3),(2,4),(2,5)]
 -}
 
-  
+
 instance Monoidal ZipList where
   unit :: ZipList ()
   unit = ZipList (repeat ())
@@ -61,7 +61,7 @@ instance Monoidal ZipList where
 {-
 GHCi> getZipList $ ZipList [1,2] *&* ZipList [3,4,5]
 [(1,3),(2,4)]
--}  
+-}
 
 instance Monoidal Maybe where
   unit :: Maybe ()
@@ -80,7 +80,7 @@ Nothing
 instance Monoidal (Either e) where
   unit :: Either e ()
   unit = Right ()
-  
+
   (*&*) :: Either e a -> Either e b -> Either e (a,b)
   Right x *&* v = fmap ((,) x) v
   Left e  *&* _       = Left e
@@ -118,13 +118,13 @@ GHCi> (^2) *&* (*2) $ 5
 (25,10)
 -}
 
-{- BBBBBB 
+{- BBBBBB
 instance Monoidal (State s) where
   unit :: State s ()
   unit = State $ \s -> (s,())
 
   (*&*) :: State s a -> State s b -> State s (a,b)
-  (State ha) *&* (State hb) = State $ 
+  (State ha) *&* (State hb) = State $
     \s -> let (s' , a) = ha s
               (s'', b) = hb s'
           in (s'', (a, b))
@@ -132,9 +132,9 @@ BBBBBBB-}
 
 {-
 ghci> testS = State (\s -> (s+1,10*s))
-ghci> runState testS 6 
+ghci> runState testS 6
 (7,60)
-ghci> runState (testS *&* testS) 6 
+ghci> runState (testS *&* testS) 6
 (8,(60,70))
 -}
 
@@ -146,12 +146,12 @@ ghci> runState (testS *&* testS) 6
 snd <$> (unit *&* bs) = bs
 
 -- (2) Right identity
-fst <$> (as *&* unit) = as 
+fst <$> (as *&* unit) = as
 
 unit - "безэффектен".
 -}
 ml1 :: Monoidal f => f b -> f b
-ml1 bs =  
+ml1 bs =
      fmap snd (unit *&* bs) --. T.postulate
  === bs                     --. T.qed
 
@@ -172,8 +172,8 @@ l2r ((x, y), z) = (x, (y, z))
 r2l . l2r = id :: ((a, b), c) -> ((a, b), c)
 l2r . r2l = id :: (a, (b, c)) -> (a, (b, c))
 -}
-isoTriple ::((a,b),c) -> ((a,b),c) 
-isoTriple = 
+isoTriple ::((a,b),c) -> ((a,b),c)
+isoTriple =
     (r2l . l2r)                                     --. T.reversed (T.eta)
  === (\((a,b),c) -> (r2l . l2r) ((a,b),c))         --. T.def '(.)
  === (\((a,b),c) -> (\x -> r2l (l2r x)) ((a,b),c)) --. T.beta
@@ -183,8 +183,8 @@ isoTriple =
  === (\((a,b),c) -> id ((a,b),c))                  --. T.eta
  === id                                            --. T.qed
 
-isoTriple' :: (a,(b,c)) -> (a,(b,c)) 
-isoTriple' = 
+isoTriple' :: (a,(b,c)) -> (a,(b,c))
+isoTriple' =
      (l2r . r2l)                                   --. T.reversed (T.eta)
  === (\(a,(b,c)) -> (l2r . r2l) (a,(b,c)))         --. T.def '(.)
  === (\(a,(b,c)) -> (\x -> l2r (r2l x)) (a,(b,c))) --. T.beta
@@ -198,7 +198,7 @@ isoTriple' =
 
 {-
 -- (3) Associativity
-r2l <$> (as *&* (bs *&* cs)) = (as *&* bs) *&* cs 
+r2l <$> (as *&* (bs *&* cs)) = (as *&* bs) *&* cs
 тип обеих частей f a -> f b -> f c ---> f ((a, b), c)
 -}
 ml3 :: Monoidal f => f a -> f b -> f c -> f ((a, b), c)
@@ -221,14 +221,14 @@ ml3' as bs cs =
 (***) g h p = (g (fst p), h (snd p))
 {-
 -- (4) Naturality
-(g *** h) <$> (as *&* bs) = (g <$> as) *&* (h <$> bs)  
+(g *** h) <$> (as *&* bs) = (g <$> as) *&* (h <$> bs)
 тип обеих частей (a -> a') -> (b -> b') -> f a -> f b ---> f (a', b')
 ИЛИ по-другому
 -- (4) Naturality'
-bimap g h <$> (as *&* bs) = (g <$> as) *&* (h <$> bs) 
+bimap g h <$> (as *&* bs) = (g <$> as) *&* (h <$> bs)
 ИЛИ по-другому
 -- (4) Naturality''
-fmap (\(x, y) -> (g x, h y)) (as *&* bs) = fmap g as *&* fmap h bs  
+fmap (\(x, y) -> (g x, h y)) (as *&* bs) = fmap g as *&* fmap h bs
 -}
 
 ml4 :: Monoidal f => (a1 -> a2) -> (b1 -> b2) -> f a1 -> f b1 -> f (a2, b2)
@@ -246,7 +246,7 @@ mono1LawMaybe Nothing =
  === fmap snd (Just () *&* Nothing)   --. T.inst '(*&*)
  === fmap snd Nothing                 --. T.inst 'fmap
  === Nothing                          --. T.qed
-mono1LawMaybe (Just x) =  
+mono1LawMaybe (Just x) =
      fmap snd (unit *&* Just x)    --. T.inst 'unit
  === fmap snd (Just () *&* Just x) --. T.inst '(*&*)
  === fmap snd (Just ((),x))        --. T.inst 'fmap
@@ -255,14 +255,14 @@ mono1LawMaybe (Just x) =
 
 {-
 -- (2) Right identity
-fmap fst (as *&* unit) === as 
+fmap fst (as *&* unit) === as
 -}
 mono2LawMaybe :: Maybe a -> Maybe a
-mono2LawMaybe Nothing =  
+mono2LawMaybe Nothing =
      fmap fst (Nothing *&* unit) --. T.inst '(*&*)
  === fmap fst Nothing            --. T.inst 'fmap
  === Nothing                     --. T.qed
-mono2LawMaybe (Just x) =  
+mono2LawMaybe (Just x) =
      fmap fst (Just x *&* unit)    --. T.inst 'unit
  === fmap fst (Just x *&* Just ()) --. T.inst '(*&*)
  === fmap fst (Just (x,()))        --. T.inst 'fmap
@@ -320,7 +320,7 @@ unit' = pure ()
 
 pair' :: Applicative f => f a -> f b -> f (a,b)
 --pair' = liftA2 (,)
-pair' as bs = pure (,) <*> as <*> bs  
+pair' as bs = pure (,) <*> as <*> bs
 {-
 Покажите, что из аппликативных законов следуют моноидальные.
 Иначе говоря покажите, что реализованные вами unit' и pair'
@@ -349,7 +349,7 @@ monLaw1 as =
 
  {-
  (2) Right identity
-fst <$> (as *&* unit) = as 
+fst <$> (as *&* unit) = as
  -}
 monLaw2 :: Applicative f => f b -> f b
 monLaw2 as =
@@ -380,7 +380,7 @@ lemmaML2 =
 
 {-
 (3) Associativity
-r2l <$> (as *&* (bs *&* cs)) = (as *&* bs) *&* cs 
+r2l <$> (as *&* (bs *&* cs)) = (as *&* bs) *&* cs
 для справки
 r2l :: (a, (b, c)) -> ((a, b), c)
 r2l (x, (y, z)) = ((x, y), z)
@@ -419,7 +419,7 @@ monLaw3 as bs cs =
  === pure (.) <*> pure (,) <*> (pure (,) <*> as) <*> bs <*> cs  --. T.prop 'a4
  === pure (,) <*> (pure (,) <*> as <*> bs) <*> cs --. T.reversed (T.def 'pair')
  === pure (,) <*> (pair' as bs) <*> cs --. T.reversed (T.def 'pair')
- === pair' (pair' as bs) cs 
+ === pair' (pair' as bs) cs
 
 genR :: a1 -> a2 -> a3 -> (a1, (a2, a3))
 genR x y z = (x,(y,z))
@@ -441,14 +441,14 @@ lemmaML3' =
  === genR
 
 lemmaML3'' :: a1 -> a2 -> a3 -> ((a1, a2), a3)
-lemmaML3'' = 
+lemmaML3'' =
      (.) ((.) (,)) (,)            --. T.def '(.)
  === (\x -> (.) (,) ((,) x))      --. T.def '(.)
  === (\x -> \y -> (,) (x,y))
  === (\x -> \y -> \z -> ((x,y),z))
 
 lemmaML3''' :: a -> b -> c -> ((a, b), c)
-lemmaML3''' = 
+lemmaML3''' =
      (.) ((.) ((.) r2l)) genR             --. T.def '(.)
  === (\x -> (.) ((.) r2l) (genR x))       --. T.def '(.)
  === (\x -> \y -> (.) r2l (genR x y))     --. T.def '(.)
@@ -458,7 +458,7 @@ lemmaML3''' =
 
 
 
---------------------------------------------------------------- 
+---------------------------------------------------------------
 -- Всякий моноидальный функтор аппликативен.
 
 apP :: (b -> c, b) -> c
@@ -467,9 +467,9 @@ apP (f, x) = f x
 
 -- (<$) :: Functor f => a -> f b -> f a
 pure' :: Monoidal f => a -> f a
--- pure' x = x <$ unit 
-pure' x = fmap (const x) unit 
---pure' x = fmap (\_ -> x) unit 
+-- pure' x = x <$ unit
+pure' x = fmap (const x) unit
+--pure' x = fmap (\_ -> x) unit
 
 ap' :: Monoidal f => f (a -> b) -> f a -> f b
 ap' u v = fmap apP (u *&* v)
@@ -482,12 +482,12 @@ liftA' = fmap -- :)
 -}
 
 liftA2' :: Monoidal f => (a -> b -> c) -> f a -> f b -> f c
-liftA2' f u v = fmap (\(x,y) -> f x y) (u *&* v) 
---liftA2' f u v = uncurry f <$> (u *&* v) 
+liftA2' f u v = fmap (\(x,y) -> f x y) (u *&* v)
+--liftA2' f u v = uncurry f <$> (u *&* v)
 
 liftA3' :: Monoidal f => (a -> b -> c -> d) -> f a -> f b -> f c -> f d
-liftA3' f u v w = fmap (\((x,y),z) -> f x y z) (u *&* v *&* w) 
---liftA3' f u v w = uncurry (uncurry f) <$> ((u *&* v) *&* w) 
+liftA3' f u v w = fmap (\((x,y),z) -> f x y z) (u *&* v *&* w)
+--liftA3' f u v w = uncurry (uncurry f) <$> ((u *&* v) *&* w)
 
 -----------------
 -- Проверим аппликативную законность приведенных pure' и ap'
@@ -497,7 +497,7 @@ uncurry ($) ((f *** g) p)  =  f (fst p) (g (snd p))
 
 -- apP ((g *** h) p) = g (fst p) (h (snd p))
 lem0 :: (c -> b -> d) -> (a -> b) -> (c, a) -> d
-lem0 g h p  = 
+lem0 g h p  =
      apP ((g *** h) p)           --. T.def '(***)
  === apP (g (fst p), h (snd p))  --. T.def 'apP
  === g (fst p) (h (snd p))
@@ -507,7 +507,7 @@ lem0 g h p  =
 apP . (g *** id)  ==  uncurry g
 -}
 lem0' :: (a -> b -> c) -> (a, b) -> c
-lem0' g  = 
+lem0' g  =
      (apP . (g *** id))              --. T.def '(.)
  === (\p -> apP ((g *** id) p))      --. T.prop 'lem0
  === (\p -> g (fst p) (id (snd p)))  --. T.def 'id
@@ -520,7 +520,7 @@ lem0' g  =
 apP . (id *** h)  ==  uncurry (. h)
 -}
 lem0'' :: (a -> b) -> (b -> c, a) -> c
-lem0'' g  = 
+lem0'' g  =
      (apP . (id *** g))                    --. T.def '(.)
  === (\p -> apP ((id *** g) p))            --. T.prop 'lem0
  === (\p -> id (fst p) (g (snd p)))        --. T.def 'id
@@ -534,7 +534,7 @@ lem0'' g  =
 ap' (g <$> as) bs  ==  uncurry g <$> (as *&* bs)
 -}
 lem1 :: Monoidal f => (a -> b -> c) -> f a -> f b -> f c
-lem1 g as bs  = 
+lem1 g as bs  =
      ap' (fmap g as) bs                     --. T.def 'ap'
  === fmap apP (fmap g as *&* bs)            --. T.reversed (T.def 'id)
  === fmap apP (fmap g as *&* id bs)         --. T.reversed (T.prop 'f1) -- [f1]
@@ -547,7 +547,7 @@ lem1 g as bs  =
 ap' hs (g <$> as) == uncurry (. g) <$> (hs *&* as)
 -}
 lem2 :: Monoidal f => (a -> b) -> f (b -> c) -> f a -> f c
-lem2 g hs as  = 
+lem2 g hs as  =
      ap' hs (fmap g as)                     --. T.def 'ap'
  === fmap apP (hs *&* fmap g as)            --. T.reversed (T.def 'id)
  === fmap apP (id hs *&* fmap g as)         --. T.reversed (T.prop 'f1) -- [f1]
@@ -567,7 +567,7 @@ pure g <*> as = g <$> as
 uncurry (const g) == g . snd
 -}
 lemmaAL0 :: (b -> c) -> (a,b) -> c
-lemmaAL0 g  = 
+lemmaAL0 g  =
      uncurry (const g)                --. T.reversed (T.eta)
  === (\p -> uncurry (const g) p)      --. T.def 'uncurry
  === (\p -> const g (fst p) (snd p))  --. T.def 'const
@@ -575,12 +575,12 @@ lemmaAL0 g  =
  === g . snd
 
 appLaw0 :: Monoidal f => (a -> b) -> f a -> f b
-appLaw0 g as = 
+appLaw0 g as =
      ap' (pure' g) as                       --. T.def 'pure'
  === ap' (fmap (const g) unit) as           --. T.prop 'lem1
  === fmap (uncurry (const g)) (unit *&* as) --. T.prop 'lemmaAL0
  === fmap (g . snd) (unit *&* as)           --. T.reversed (T.prop 'f2) -- [f2]
- === (fmap g . fmap snd) (unit *&* as)      --. T.def '(.) 
+ === (fmap g . fmap snd) (unit *&* as)      --. T.def '(.)
  === fmap g (fmap snd (unit *&* as))        --. T.prop 'ml1
  === fmap g as
 
@@ -589,7 +589,7 @@ appLaw0 g as =
 pure id <*> as = as
 -}
 appLaw1' :: Monoidal f => f a -> f a
-appLaw1' as = 
+appLaw1' as =
      ap' (pure' id) as  --. T.prop 'appLaw0
  === fmap id as         --. T.prop 'f1 --  [f1]
  === id as              --. T.def 'id
@@ -608,7 +608,7 @@ uncurry ($) . (id *** const a) = ($ a) . fst
 )
 -}
 lemmaAL2 :: p -> (p -> c, b) -> c
-lemmaAL2 a = 
+lemmaAL2 a =
      uncurry (. const a)
  === uncurry (\f -> (. const a) f)             -- {section}
  === uncurry (\f -> f . const a)               --. T.def '(.)
@@ -620,15 +620,15 @@ lemmaAL2 a =
  === (\p -> fst p a)                           --. T.reversed (T.def '($))
  === (\p -> ($) (fst p) a)                     -- {section}
  === (\p -> ($ a) (fst p))                     --. T.reversed (T.def '(.))
- === ($ a) . fst 
+ === ($ a) . fst
 
 appLaw2 :: Monoidal f => f (a -> b) -> a -> f b
-appLaw2 gs a = 
+appLaw2 gs a =
      ap' gs (pure' a)                         --. T.def 'pure'
- === ap' gs (fmap (const a) unit)             --. T.prop 'lem2 
+ === ap' gs (fmap (const a) unit)             --. T.prop 'lem2
  === fmap (uncurry (. const a)) (gs *&* unit) --. T.prop 'lemmaAL2
  === fmap (($ a) . fst) (gs *&* unit)         --. T.reversed (T.prop 'f2) -- [f2]
- === (fmap ($ a) . fmap fst) (gs *&* unit)    --. T.def '(.) 
+ === (fmap ($ a) . fmap fst) (gs *&* unit)    --. T.def '(.)
  === fmap ($ a) (fmap fst (gs *&* unit))      --. T.prop 'ml2
  === fmap ($ a) gs                            --. T.reversed (T.prop 'appLaw0)
  === ap' (pure' ($ a)) gs
@@ -643,22 +643,22 @@ pure g <*> pure a = pure (g a)
 g . const a = const (g a)
 -}
 lemmaAL3 :: (a -> b) -> a -> x -> b
-lemmaAL3 g a  = 
+lemmaAL3 g a  =
     (g . const a)          --. T.def '(.)
  === (\x -> g (const a x)) --. T.def 'const
  === (\x -> g a)           --. T.reversed (T.def 'const)
  === (\x -> const (g a) x) --. T.eta
  === const (g a)
- 
+
 appLaw3 :: Monoidal f => (a -> b) -> a -> f b
-appLaw3 g a = 
+appLaw3 g a =
      ap' (pure' g)  (pure' a)      --. T.prop 'appLaw0
  === fmap g (pure' a)             --. T.def 'pure'
  === fmap g (fmap (const a) unit) --. T.reversed (T.def '(.)) -- [f2]
  === (fmap g . fmap (const a)) unit --. T.prop 'f2
  === fmap (g . const a) unit      --. T.prop 'lemmaAL3
  === fmap (const (g a)) unit      --. T.reversed (T.def 'pure')
- === pure' (g a) 
+ === pure' (g a)
 
 
 {-
@@ -699,7 +699,7 @@ rLemma =
 uncurry (uncurry (.))  =  uncurry (. uncurry ($)) . l2r
 -}
 lrLemma :: ((b -> c, a -> b), a) -> c
-lrLemma = 
+lrLemma =
      uncurry (uncurry (.))          --. T.prop 'lLemma
  === (\((g,h),a) -> g (h a))        --. T.reversed (T.prop 'rLemma)
  === uncurry (. apP) . l2r
@@ -710,9 +710,9 @@ appLaw4' gs hs as =
      ap' (ap' (ap' (pure' (.)) gs) hs) as                   --. T.prop 'appLaw0
  === ap' (ap' (fmap (.) gs) hs) as                          --. T.prop 'lem1
  === ap' (fmap (uncurry (.)) (gs *&* hs)) as                --. T.prop 'lem1
- === fmap (uncurry (uncurry (.))) ((gs *&* hs) *&* as)      --. T.prop 'lrLemma 
+ === fmap (uncurry (uncurry (.))) ((gs *&* hs) *&* as)      --. T.prop 'lrLemma
  === fmap (uncurry (. apP) . l2r) ((gs *&* hs) *&* as)      --. T.reversed (T.prop 'f2) -- [f2]
- === (fmap (uncurry (. apP)) . fmap l2r) ((gs *&* hs) *&* as) --. T.def '(.) 
+ === (fmap (uncurry (. apP)) . fmap l2r) ((gs *&* hs) *&* as) --. T.def '(.)
  === fmap (uncurry (. apP)) (fmap l2r ((gs *&* hs) *&* as)) --. T.reversed (T.prop 'ml3')
  === fmap (uncurry (. apP)) (gs *&* (hs *&* as))            --. T.reversed (T.prop 'lem2)
  === ap' gs (fmap apP (hs *&* as))                          --. T.reversed (T.def 'ap')

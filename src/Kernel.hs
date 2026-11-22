@@ -67,18 +67,15 @@ module Kernel
   ) where
 
 import GHC.Core
-import GHC.Core.DataCon ( dataConWorkId, dataConWrapId, dataConRepArgTys )
 import GHC.Core.Map.Type (DeBruijn(..), deBruijnize, extendCME, extendCMEs
-                         , emptyCME, lookupCME, CmEnv
+                         , emptyCME, CmEnv
                          , eqDeBruijnType, eqDeBruijnVar)
-import GHC.Core.Map.Expr (eqDeBruijnExpr)
-import GHC.Core.TyCo.Rep (Type(..), ForAllTyFlag(..))
-import GHC.Builtin.Types (zonkAnyTyCon)
+import GHC.Core.TyCo.Rep (Type(..))
 import GHC.Core.Predicate ( isDictTy )
 import GHC.Plugins hiding (getModule, appPrec)
-import GHC.Utils.Outputable ( withPprStyle, defaultUserStyle )
 
 import Control.Monad.State.Lazy ( StateT, gets, modify )
+import Control.Applicative ( (<|>) )
 import Control.Monad ( when, unless )
 import Control.Monad.Except ( ExceptT, MonadError(..) )
 import Data.List ( find, intercalate, unsnoc )
@@ -987,7 +984,20 @@ getBodyByFuncId func_id =
     func_defs <- gets stDefs
     case lookup func_id func_defs of
       Just func_body -> return (fl_id, func_body)
-      Nothing        -> throwError $ "Function definition not found for:\n" ++ prettyString func_id
+      Nothing        ->
+        case unfoldingBody func_id of
+          Just func_body -> return (fl_id, localiseOcc func_id func_body)
+          Nothing        -> throwError $ "Function definition not found for:\n" ++ prettyString func_id
+
+-- | Body of an external definition, taken from its interface
+-- unfolding. @realIdUnfolding@ sees through loop breakers, which
+-- @idUnfolding@ hides. The checker session must read unfoldings
+-- (@-fno-ignore-interface-pragmas@), and the defining package must
+-- expose them (@-fexpose-all-unfoldings@ for recursive definitions).
+unfoldingBody :: Id -> Maybe CoreExpr
+unfoldingBody func_id =
+  maybeUnfoldingTemplate (idUnfolding func_id)
+    <|> maybeUnfoldingTemplate (realIdUnfolding func_id)
 
 -- | substExpr wrapper
 easySubstFunc :: CoreExpr -> Id -> CoreExpr -> CoreExpr

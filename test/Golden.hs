@@ -7,7 +7,7 @@ module Main (main) where
 
 import Control.Exception (SomeException, displayException, try)
 import Control.Monad (forM, when)
-import Data.Char (isAlphaNum, isDigit)
+import Data.Char (isAlphaNum)
 import Data.List (sort)
 import System.Directory
     ( createDirectoryIfMissing
@@ -82,15 +82,16 @@ runGolden update example = do
           return (example, False)
 
 -- | Canonicalize the unique suffix of GHC-generated dictionary binders
--- (@ds_d1B7J@). It depends on how many GHC sessions ran before this one
--- in the same process, so the raw names would make golden output depend
--- on the set of examples checked before the given one. The @_d@ + digit
--- shape never occurs in user-written names.
+-- (@ds_d1B7J@). GHC renders a 'Unique' as a tag character followed by
+-- its base-62 key, so the suffix after @_d@ may start with a digit or a
+-- letter. The @ds_d@ shape never occurs in user-written names.
 canonicalize :: String -> String
-canonicalize [] = []
-canonicalize ('_' : 'd' : b : rest)
-  | isDigit b = '_' : 'd' : '#' : canonicalize (dropWhile isAlphaNum rest)
+canonicalize ('d' : 's' : '_' : 'd' : rest)
+  | (suffix, remainder) <- span isAlphaNum rest
+  , not (null suffix)
+  = 'd' : 's' : '_' : 'd' : '#' : canonicalize remainder
 canonicalize (c : rest) = c : canonicalize rest
+canonicalize [] = []
 
 -- | Run the checker, turning a crash into text so it can be golden-tested too
 runChecker :: FilePath -> IO String

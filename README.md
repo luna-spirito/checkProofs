@@ -49,6 +49,21 @@ or
 cabal run checkProofs -- <file path>
 ```
 
+### Unfolding external definitions
+
+By default the checker only unfolds definitions from the checked module and
+its home-module imports. To unfold definitions from installed packages, point
+`CHECKPROOFS_PKG_DB` at a package db whose units were built with
+`-fexpose-all-unfoldings` (recursive functions need it; non-recursive ones
+usually have an unfolding already):
+
+``` bash
+CHECKPROOFS_PKG_DB=/path/to/package.db cabal run checkProofs -- <file path>
+```
+
+The db is searched before the global one, so a rebuilt `ghc-internal` of the
+same unit id shadows the installed one.
+
 ---
 
 ## Haddock

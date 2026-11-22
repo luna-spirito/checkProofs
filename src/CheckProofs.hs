@@ -34,6 +34,7 @@ import GHC.Plugins hiding (L, getModule)
 import Control.Monad.IO.Class (MonadIO)
 
 import System.FilePath ((</>), takeExtension, takeDirectory, takeFileName)
+import System.Environment (lookupEnv)
 import System.Directory
     ( XdgDirectory (..)
     , doesDirectoryExist
@@ -95,11 +96,19 @@ checkProofsResult filePath = do
     -- session must also see the cabal inplace package db.
     pkgDb <- liftIO findInplacePkgDb
     storeDbs <- liftIO findCabalStoreDbs
+    -- Optional package db with a @ghc-internal@ (and friends) rebuilt
+    -- with @-fexpose-all-unfoldings@. It is searched first, so it
+    -- shadows the matching global units.
+    unfoldDb <- liftIO (lookupEnv "CHECKPROOFS_PKG_DB")
     -- Keep rewrite rules on under the interpreter backend: by default it
     -- drops optimization flags (see its "unoptimized-core-for-interpreter"
-    -- warning), and then postulate rules never fire.
-    let dflags = (gopt_unset (gopt_set dflags' Opt_EnableRewriteRules)
-                    Opt_UnoptimizedCoreForInterpreter)
+    -- warning), and then postulate rules never fire. Interface pragmas
+    -- (unfoldings) must be read: external definitions are unfolded from
+    -- them by the kernel.
+    let dflags = (gopt_unset
+                    (gopt_unset (gopt_set dflags' Opt_EnableRewriteRules)
+                       Opt_UnoptimizedCoreForInterpreter)
+                    Opt_IgnoreInterfacePragmas)
           { backend = interpreterBackend
           , ghcLink = LinkInMemory
           -- the finder resolves the checked file's imports against the
@@ -107,7 +116,8 @@ checkProofsResult filePath = do
           -- ProofBase) do not need this
           , importPaths = takeDirectory filePath : importPaths dflags'
           , packageDBFlags =
-              [PackageDB (PkgDbPath db) | db <- maybeToList pkgDb ++ storeDbs]
+              [PackageDB (PkgDbPath db) | db <- maybeToList unfoldDb
+                                             ++ maybeToList pkgDb ++ storeDbs]
                 ++ packageDBFlags dflags'
           , packageFlags = maybe [] (const [exposeCheckProofs]) pkgDb
                              ++ packageFlags dflags'
