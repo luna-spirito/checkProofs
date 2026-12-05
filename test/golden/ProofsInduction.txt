@@ -1,0 +1,21 @@
+ANALYZING FILE: examples/ProofsInduction.hs
+
+mapIdEqId a :: [a] -> [a]
+    map id a
+    ==> a
+mapComp f g list :: (b -> c) -> (a -> b) -> [a] -> [c]
+    map ((.) f g) list
+    ==> map f (map g list)
+mapIdTwice a :: [a] -> [a]
+    map id (map id a)
+    ==> a
+mapTreeId t :: Tree a -> Tree a
+    mapTree id t
+    ==> t
+maybeEq m :: Maybe a -> Maybe a
+    m
+    ==> m
+listEq a :: [a] -> [a]
+    a
+    ==> a
+proved: 6, failed: 0

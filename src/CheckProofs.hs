@@ -61,6 +61,8 @@ import Kernel
     , getStrById, inlineLets, FuncDef
     , kernelBeta
     , caseSplitLeaves, substVars
+    , InductionPlan, Hyp, ipVar, ipBranchIhs
+    , indPlan, indThm, pushHyps, popHyps
     )
 import qualified Kernel (transThm, madePostulate, casesThm)
 import AstInfo
@@ -276,6 +278,23 @@ withScopeC hdr act =
       [] -> error "Internal error. Log scope underflow."
     firstLine = unwords . take 1 . lines
 
+-- | Run a case branch with the induction hypotheses it owns. The
+-- frame is popped even when the branch fails, so a failed branch
+-- cannot leak hypotheses into the following ones.
+withHypsC :: [Hyp] -> CheckerM a -> CheckerM a
+withHypsC hyps act =
+  do
+    zoomKernel (pushHyps hyps)
+    r <- act `catchError` \e -> zoomKernel popHyps >> throwError e
+    zoomKernel popHyps
+    return r
+
+indPlanK :: CoreExpr -> CoreExpr -> CoreExpr -> CheckerM (Maybe InductionPlan)
+indPlanK ce lhs rhs = zoomKernel $ Kernel.indPlan ce lhs rhs
+
+indThmK :: InductionPlan -> [Theorem] -> CheckerM Theorem
+indThmK plan brs = zoomKernel $ Kernel.indThm plan brs
+
 transThm :: Theorem -> Theorem -> CheckerM Theorem
 transThm tl tr = zoomKernel $ Kernel.transThm tl tr
 
@@ -297,7 +316,8 @@ getState hscEnv core_binds dep_binds base_binds = CheckerST {
     st_postldefs = [],
     st_hscenv    = hscEnv,
     ks_log       = [],
-    ks_frames    = []
+    ks_frames    = [],
+    st_hyps      = []
   },
   st_declconvrs   = sortedDeclConvrs,
   st_cnvrs_count  = 0,
@@ -675,8 +695,24 @@ analyzeCaseConvrs conv ce branchss =
           unless (all (not . null) branchss) $
             throwError "Case split: every branch must contribute at least one conversion."
           js <- declJoins
-          branch_thms <- mapM branchThm branchss
-          casesThm js ce (cn_lhs conv) (cn_rhs conv) branch_thms
+          args <- currentDeclArgs
+          mplan <- indPlanK ce (cn_lhs conv) (cn_rhs conv)
+          let usable = case mplan of
+                Just plan
+                  | null js
+                  , ipVar plan `elem` args
+                  , length branchss == length (ipBranchIhs plan) -> Just plan
+                _ -> Nothing
+          case usable of
+            Just plan -> do
+              let ihss = ipBranchIhs plan
+              branch_thms <- sequence
+                [ withHypsC ihs (branchThm steps)
+                | (ihs, steps) <- zip ihss branchss ]
+              indThmK plan branch_thms
+            Nothing -> do
+              branch_thms <- mapM branchThm branchss
+              casesThm js ce (cn_lhs conv) (cn_rhs conv) branch_thms
   where
     branchThm steps = mapM analyzeConvrs steps >>= connected
     connected []     = throwError "Internal error. Branch with no conversions."
@@ -693,6 +729,14 @@ analyzeCaseConvrs conv ce branchss =
       funcdefs <- gets (st_funcdefs . st_kernel)
       return $ maybe [] (\d ->
         maybe [] (fst . stripLets . snd) (find ((== d) . fst) funcdefs)) m_decl
+
+-- | The value parameters of the declaration under analysis. Induction
+-- is allowed only when the case splits on one of them.
+currentDeclArgs :: CheckerM [Id]
+currentDeclArgs = do
+  m_decl   <- gets st_declconvr_id
+  funcdefs <- gets (st_funcdefs . st_kernel)
+  return $ maybe [] (declArgs funcdefs) m_decl
 
 -- | The stack-trace header: every failing conversion reports where
 -- it sits (decl, position in the chain) and what was tried.

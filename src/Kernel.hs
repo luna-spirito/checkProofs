@@ -14,8 +14,9 @@ libraries, never on the tactic layer. It provides:
   module, and the only ways to obtain a theorem are the kernel API —
   'kernelStep' (one validated rewrite step), 'kernelBeta' (conversion
   by the trusted normalizer), 'postThm' (a postulated axiom),
-  'casesThm' (exhaustive case analysis) and the compositors 'transThm'
-  and 'symThm'. A bug in the untrusted tactic layer ("CheckProofs")
+  'casesThm' (exhaustive case analysis), 'indThm' (structural
+  induction over such a case) and the compositors 'transThm' and
+  'symThm'. A bug in the untrusted tactic layer ("CheckProofs")
   can only make a proof fail, never produce a false theorem.
 * trusted rule services built on GHC's own rewriting machinery:
   definitional unfolding via @substExpr@, postulate rules via
@@ -47,6 +48,18 @@ module Kernel
   , transThm
   , symThm
   , casesThm
+    -- * Induction support
+  , InductionPlan
+  , ipVar
+  , ipBranchIhs
+  , Hyp
+  , hypLhs
+  , hypBinderName
+  , indPlan
+  , indThm
+  , currentHyps
+  , pushHyps
+  , popHyps
     -- * Case-split support ('casesThm' and the branch extraction)
   , caseSplitLeaves
   , substVars
@@ -70,13 +83,15 @@ import GHC.Core
 import GHC.Core.Map.Type (DeBruijn(..), deBruijnize, extendCME, extendCMEs
                          , emptyCME, CmEnv
                          , eqDeBruijnType, eqDeBruijnVar)
-import GHC.Core.TyCo.Rep (Type(..))
+import GHC.Core.TyCo.Rep (Type(..), scaledThing)
+import GHC.Core.Type (coreView, mkTyVarTys)
+import GHC.Core.TyCo.Compare (eqType)
 import GHC.Core.Predicate ( isDictTy )
 import GHC.Plugins hiding (getModule, appPrec)
 
 import Control.Monad.State.Lazy ( StateT, gets, modify )
 import Control.Applicative ( (<|>) )
-import Control.Monad ( when, unless )
+import Control.Monad ( when, unless, forM_ )
 import Control.Monad.Except ( ExceptT, MonadError(..) )
 import Data.List ( find, intercalate, unsnoc )
 import Data.Maybe ( isJust )
@@ -127,17 +142,73 @@ instance Outputable PostlDef where
         $$ text "rule:" <+> ppr (pstl_rule p)
       )
 
+-- | A hypothesis of a theorem's context: an assumed equation. Today
+-- only 'indPlan' creates them — @lhs[v := b] = rhs[v := b]@ for a
+-- recursive field binder @b@ of an induction case — so a tactic cannot
+-- forge one.
+data Hyp = Hyp {
+  hyp_binder :: Id,
+  hyp_lhs    :: CoreExpr,
+  hyp_rhs    :: CoreExpr
+}
+
+-- | The hypothesis left-hand side, for tactics selecting a site.
+hypLhs :: Hyp -> CoreExpr
+hypLhs = hyp_lhs
+
+-- | The source name of the binder the hypothesis is about, for
+-- @T.recNamed@.
+hypBinderName :: Hyp -> String
+hypBinderName = getStrById . hyp_binder
+
+-- | The same hypothesis: the same assumed equation.
+sameHyp :: Hyp -> Hyp -> Bool
+sameHyp a b = alphaEq (hyp_lhs a) (hyp_lhs b) && alphaEq (hyp_rhs a) (hyp_rhs b)
+
+-- | Add a hypothesis to a context unless it is already there.
+insertHyp :: Hyp -> [Hyp] -> [Hyp]
+insertHyp h ctx = h : filter (not . sameHyp h) ctx
+
+-- | The union of two contexts.
+unionCtx :: [Hyp] -> [Hyp] -> [Hyp]
+unionCtx = foldr insertHyp
+
+-- | The union of a list of contexts.
+unionsCtx :: [[Hyp]] -> [Hyp]
+unionsCtx = foldr unionCtx []
+
+-- | A verified induction case: the split variable, the case tree, the
+-- two local goal lines and, per live branch, the available induction
+-- hypotheses. Created only by 'indPlan'.
+data InductionPlan = InductionPlan {
+  ip_var      :: Id,
+  ip_case     :: CoreExpr,
+  ip_lhs      :: CoreExpr,
+  ip_rhs      :: CoreExpr,
+  ip_branches :: [[Hyp]]
+}
+
+-- | The variable the case splits on.
+ipVar :: InductionPlan -> Id
+ipVar = ip_var
+
+-- | The per-branch induction hypotheses, in the same order as
+-- 'caseSplitLeaves' (and so as the branch conversions).
+ipBranchIhs :: InductionPlan -> [[Hyp]]
+ipBranchIhs = ip_branches
+
 -- | The state the kernel runs in: function tables, the postulate
 -- registry, the GHC session, the debug log (most recent first; the
--- caller splices it out) and the stack of scopes opened by
--- 'withScope'.
+-- caller splices it out), the stack of scopes opened by 'withScope'
+-- and the stack of hypothesis frames.
 data KernelST = KernelST {
   st_funcdefs  :: [FuncDef],
   st_base_defs :: [FuncDef],
   st_postldefs :: [PostlDef],
   st_hscenv    :: HscEnv,
   ks_log       :: [LogNode],
-  ks_frames    :: [(String, [LogNode])]
+  ks_frames    :: [(String, [LogNode])],
+  st_hyps      :: [[Hyp]]
 }
 
 -- | Kernel monad: errors, kernel state, IO for the GHC engines.
@@ -164,6 +235,22 @@ withScope hdr act =
       inner <- gets ks_log
       modify (\st -> st { ks_log = LogScope hdr (extra ++ inner) : outer })
     firstLine = unwords . take 1 . lines
+
+-- | The hypotheses currently in scope, innermost branch first.
+currentHyps :: KernelM [Hyp]
+currentHyps = gets (concat . st_hyps)
+
+-- | Enter one branch's hypothesis frame.
+pushHyps :: [Hyp] -> KernelM ()
+pushHyps hyps = modify (\st -> st { st_hyps = hyps : st_hyps st })
+
+-- | Leave the innermost hypothesis frame.
+popHyps :: KernelM ()
+popHyps = do
+  frames <- gets st_hyps
+  case frames of
+    []     -> throwError "Internal error. Hypothesis scope underflow."
+    (_:fs) -> modify (\st -> st { st_hyps = fs })
 
 
 ---- RENDERING FOR LOGS AND ERRORS
@@ -534,14 +621,25 @@ data Pf
     -- registered rule fired at @site@: from a pointwise rule
     -- @L v1 .. vn = R v1 .. vn@ the kernel derives @F = G@ between
     -- the eta-collapsed sides and rewrites @F@ to @G@ at @site@
+  | HypAt Ctx CoreExpr Hyp
+    -- ^ @plugCtx ctx site@ equals the in-scope hypothesis
+    -- @site = rhs@ fired at @site@. The resulting theorem carries the
+    -- hypothesis in its context, and only 'indThm' discharges it, in
+    -- the branch that owns it.
 
--- | A proved equation. Abstract outside this module: every value is
--- produced by the kernel API, and the value's existence is the
--- certificate — the API performs the checks when it builds one. The
---orem carries no proof term to inspect or reconstruct.
+-- | A judgement: an equation under a context of hypotheses,
+-- @Γ ⊢ thmLeft ≡ thmRight@, the free variables universally quantified.
+-- Abstract outside this module: every value is produced by the kernel
+-- API, and the value's existence is the certificate — the API performs
+-- the checks when it builds one. The theorem carries no proof term to
+-- inspect or reconstruct. The context is empty for everything but
+-- proofs made inside an induction branch: 'indThm' discharges a
+-- branch's own hypotheses, and 'madePostulate' accepts only theorems
+-- with an empty context.
 data Theorem = Theorem
   { thmLeft  :: CoreExpr
   , thmRight :: CoreExpr
+  , thmCtx   :: [Hyp]
   }
 
 -- | Validate one chain transition: the step @pf@ rewrites a site of
@@ -551,7 +649,7 @@ data Theorem = Theorem
 kernelStep :: CoreExpr -> Pf -> CoreExpr -> KernelM Theorem
 kernelStep src proposed target =
   do
-    (lhs, rhs) <- checkStep proposed
+    (lhs, rhs, ctx) <- checkStep proposed
     if not (alphaEq lhs src)
       then throwError $
         "Internal error. Kernel derivation does not start at the chain line." ++
@@ -559,7 +657,7 @@ kernelStep src proposed target =
         "\n  lhs: " ++ prettyExpr lhs ++ "\n"
       else do
         cmpCnvrs target rhs
-        return Theorem { thmLeft = src, thmRight = target }
+        return Theorem { thmLeft = src, thmRight = target, thmCtx = ctx }
 
   where
     checkStep step = case step of
@@ -570,7 +668,7 @@ kernelStep src proposed target =
           logMsg $ "Substitute def for function: " ++ prettyString fl_id ++ "\n"
           let subst_func = easySubstFunc (Var fl_id) fl_id func_body
           simpl_expr <- simplifyOptFunc (plugCtx ctx (mkCoreApps subst_func args))
-          return (plugCtx ctx (mkCoreApps (Var f_id) args), simpl_expr)
+          return (plugCtx ctx (mkCoreApps (Var f_id) args), simpl_expr, [])
 
       RuleAt ctx site pstl ->
         withScope ("RuleAt " ++ prettyString (pstl_id pstl)) $
@@ -578,7 +676,7 @@ kernelStep src proposed target =
           checkRegistered pstl
           lookup_expr <- substRule [pstl] site
           simpl_expr <- simplifyOptFunc (plugCtx ctx lookup_expr)
-          return (plugCtx ctx site, simpl_expr)
+          return (plugCtx ctx site, simpl_expr, [])
 
       ExtRuleAt ctx site pstl ->
         withScope ("ExtRuleAt " ++ prettyString (pstl_id pstl)) $
@@ -587,7 +685,7 @@ kernelStep src proposed target =
           ext_pstl    <- funextClosedPstl pstl
           lookup_expr <- substRule [ext_pstl] site
           simpl_expr  <- simplifyOptFunc (plugCtx ctx lookup_expr)
-          return (plugCtx ctx site, simpl_expr)
+          return (plugCtx ctx site, simpl_expr, [])
 
       InstAt ctx site ->
         withScope ("InstAt " ++ headFunc site) $
@@ -596,18 +694,34 @@ kernelStep src proposed target =
           subst_simp <- simplifyOptFunc subst_inst
           subst_expr <- ordinar_subst subst_simp
           simpl_expr <- simplifyOptFunc (plugCtx ctx subst_expr)
-          return (plugCtx ctx site, simpl_expr)
+          return (plugCtx ctx site, simpl_expr, [])
 
       EtaAt ctx diff_expr ->
         withScope "EtaAt" $
         case diff_expr of
           Lam v1 (App f (Var v2))
             | v1 == v2, not (v1 `elemVarSet` exprFreeVars f) ->
-                return (plugCtx ctx diff_expr, plugCtx ctx f)
+                return (plugCtx ctx diff_expr, plugCtx ctx f, [])
           Lam p tree@(Case (Var p') _ _ _)
             | p == p', Just f <- caseEtaFn p tree ->
-                return (plugCtx ctx diff_expr, plugCtx ctx f)
+                return (plugCtx ctx diff_expr, plugCtx ctx f, [])
           _ -> throwError $ "Error in analyzeEtaConv:\n" ++ prettyExpr diff_expr
+
+      HypAt ctx site hyp ->
+        withScope ("HypAt " ++ hypBinderName hyp) $
+        do
+          inScope <- currentHyps
+          real <- case find (sameHyp hyp) inScope of
+            Just h  -> return h
+            Nothing -> throwError $
+              "Internal error. Hypothesis used outside its branch: " ++
+              hypBinderName hyp ++ "\n"
+          unless (alphaEq site (hyp_lhs real)) $
+            throwError $
+              "Induction hypothesis does not apply at the selected site." ++
+              "\n hypothesis lhs: " ++ prettyExpr (hyp_lhs real) ++
+              "\n          site: " ++ prettyExpr site ++ "\n"
+          return (plugCtx ctx site, plugCtx ctx (hyp_rhs real), [real])
 
     -- Case-eta: the @f@ of @\\p -> case p of {…} ≡ f@, where every leaf
     -- of the (desugared pattern-lambda) case tree applies the same @f@
@@ -721,18 +835,19 @@ kernelBeta ctl e =
     n_ctl <- simplifyOptFunc ctl
     n_e   <- simplifyOptFunc e
     cmpCnvrs n_ctl n_e
-    return Theorem { thmLeft = ctl, thmRight = e }
+    return Theorem { thmLeft = ctl, thmRight = e, thmCtx = [] }
 
 -- | A postulated equation: assumed, not derived.
 postThm :: CoreExpr -> CoreExpr -> Theorem
-postThm l r = Theorem { thmLeft = l, thmRight = r }
+postThm l r = Theorem { thmLeft = l, thmRight = r, thmCtx = [] }
 
 -- | Transitivity: @a ≡ b@ and @b ≡ c@ prove @a ≡ c@; the middle
--- terms must agree.
+-- terms must agree and the contexts of both theorems are united.
 transThm :: Theorem -> Theorem -> KernelM Theorem
 transThm tl tr
   | alphaEq (thmRight tl) (thmLeft tr) =
-      return Theorem { thmLeft = thmLeft tl, thmRight = thmRight tr }
+      return Theorem { thmLeft = thmLeft tl, thmRight = thmRight tr
+                     , thmCtx = unionCtx (thmCtx tl) (thmCtx tr) }
   | otherwise = throwError $
       "Internal error. Transitivity on non-matching middle terms." ++
       "\n  " ++ prettyString (thmRight tl) ++
@@ -740,7 +855,8 @@ transThm tl tr
 
 -- | Symmetry of equality.
 symThm :: Theorem -> Theorem
-symThm thm = Theorem { thmLeft = thmRight thm, thmRight = thmLeft thm }
+symThm thm = Theorem { thmLeft = thmRight thm, thmRight = thmLeft thm
+                     , thmCtx = thmCtx thm }
 
 ---- CASE SPLIT
 -- | Capture-avoiding substitution of variables. The case-split
@@ -950,7 +1066,8 @@ casesThm js case_expr lhs rhs branch_thms =
       "Case split: the tree has " ++ show (length leaves) ++
       " live leaves, but " ++ show (length branch_thms) ++ " branch proofs."
     mapM_ (uncurry leafCheck) (zip leaves branch_thms)
-    return Theorem { thmLeft = lhs, thmRight = rhs }
+    return Theorem { thmLeft = lhs, thmRight = rhs
+                   , thmCtx = unionsCtx (map thmCtx branch_thms) }
   where
     leafCheck (sub, _) thm =
       let l' = substVars sub lhs
@@ -960,6 +1077,164 @@ casesThm js case_expr lhs rhs branch_thms =
              "Case-split branch proves other endpoints." ++
              "\n  expected: " ++ prettyExpr l' ++ "\n       ==: " ++ prettyExpr r' ++
              "\n  proved:   " ++ prettyExpr (thmLeft thm) ++ "\n       ==: " ++ prettyExpr (thmRight thm)
+
+---- INDUCTION
+-- | Build a verified induction plan for a case line, if the case has
+-- the supported shape. The plan records, per live branch, the
+-- hypotheses @lhs[v := b] = rhs[v := b]@ for the recursive field
+-- binders @b@. Nothing is installed here: the checker scopes the
+-- hypotheses around each branch.
+--
+-- The accepted shape is deliberately narrow: one @case@ on a free
+-- variable, every constructor explicitly (no default/literal
+-- alternatives), exactly one leaf per alternative (no nested pattern
+-- matches), a plain @data@ type, and recursive fields only as direct
+-- fields of the same type. The last condition is a conservative
+-- subset of strict positivity: nested recursion is rejected until the
+-- tactic can offer hypotheses for nested subterms.
+indPlan :: CoreExpr -> CoreExpr -> CoreExpr -> KernelM (Maybe InductionPlan)
+indPlan case_expr lhs rhs =
+  withScope "indPlan" $
+  case case_expr of
+    Case (Var v) _ _ alts -> do
+      let goalHasV = v `elemVarSet` exprFreeVars lhs
+                     || v `elemVarSet` exprFreeVars rhs
+      if not goalHasV
+        then disable "the split variable does not occur in the goal"
+        else case splitTyConApp_maybe (idType v) of
+          Nothing -> disable "the split variable is not of a data type"
+          Just (tc, _)
+            | isNewTyCon tc ->
+                disable "newtypes are not supported"
+            | isFamilyTyCon tc ->
+                disable "type/data families are not supported"
+            | not (all isVanillaDataCon (tyConDataCons tc)) ->
+                disable "GADT-style data constructors are not supported"
+            | not (all altBodyFlat alts) ->
+                disable "the case has nested pattern matches"
+            | not (all (simpleAlt tc) alts) ->
+                disable "an alternative is not a constructor pattern with all fields bound"
+            | not (covers tc alts) ->
+                disable "the alternatives do not list every constructor exactly once"
+            | not (positiveData tc) ->
+                disable "the data type has a non-direct recursive occurrence"
+            | otherwise -> do
+                mleaves <- case caseSplitLeaves [] case_expr of
+                  Left e       -> disable ("case split: " ++ e)
+                  Right leaves -> return (Just leaves)
+                case mleaves of
+                  Nothing -> return Nothing
+                  Just leaves
+                    | length leaves /= length alts ->
+                        disable "the case has nested pattern matches"
+                    | not (all (onlySplitVar v) leaves) ->
+                        disable "the case refines a nested pattern"
+                    | otherwise -> do
+                        let branch_ihs = map (branchFor v lhs rhs) alts
+                        if all null branch_ihs
+                          then disable "the case has no direct recursive fields"
+                          else do
+                            logMsg $ "Induction plan on `" ++ prettyString v ++
+                              "` with " ++ show (length alts) ++ " branches and " ++
+                              show (length (concat branch_ihs)) ++ " hypotheses.\n"
+                            return $ Just InductionPlan
+                              { ip_var      = v
+                              , ip_case     = case_expr
+                              , ip_lhs      = lhs
+                              , ip_rhs      = rhs
+                              , ip_branches = branch_ihs
+                              }
+    _ -> disable "the line is not a single case on a variable"
+  where
+    disable why = do
+      logMsg $ "Induction not available: " ++ why ++ ".\n"
+      return Nothing
+
+    -- A simple split refines only the split variable. Refining any
+    -- other binder means the desugaring contains a nested pattern
+    -- match (e.g. @x:y:zs@), which is outside the supported shape.
+    onlySplitVar v (sub, _) = all ((== v) . fst) sub
+
+    branchFor v l r (Alt _ bs _) =
+      [ Hyp
+          { hyp_binder = b
+          , hyp_lhs    = substVars [(v, Var b)] l
+          , hyp_rhs    = substVars [(v, Var b)] r
+          }
+      | b <- bs, eqType (idType b) (idType v)
+      ]
+
+    simpleAlt tc (Alt (DataAlt dc) bs _) =
+      dataConTyCon dc == tc && length bs == dataConRepArity dc
+    simpleAlt _ _ = False
+
+    -- A plain alternative's body is the branch chain. If it starts
+    -- (after the compiler's join lets) with another case, the source
+    -- pattern was nested, e.g. @x:y:zs@.
+    altBodyFlat (Alt _ _ body) = noNestedCase body
+    altBodyFlat _ = False
+    noNestedCase (Let (NonRec _ _) body) = noNestedCase body
+    noNestedCase Case{} = False
+    noNestedCase _ = True
+
+    covers tc alts =
+      let cons    = [dc | Alt (DataAlt dc) _ _ <- alts]
+          allCons = tyConDataCons tc
+      in length cons == length allCons
+         && all (\c -> length (filter (== c) cons) == 1) allCons
+
+    positiveData tc =
+      let tys = mkTyVarTys (tyConTyVars tc)
+      in all (all (directPositiveField tc) . fieldTys tys) (tyConDataCons tc)
+
+    fieldTys tys dc = map scaledThing (dataConInstArgTys dc tys)
+
+    viewTy ty = maybe ty id (coreView ty)
+
+    -- A recursive occurrence is allowed only as the whole field type
+    -- @D args@. Any other occurrence of @D@ in a field is rejected.
+    directPositiveField tc ty =
+      case viewTy ty of
+        TyConApp tc' tys | tc' == tc -> not (any (occursTyCon tc) tys)
+        _                            -> not (occursTyCon tc ty)
+
+    occursTyCon tc ty =
+      case viewTy ty of
+        TyVarTy _              -> False
+        AppTy f a              -> occursTyCon tc f || occursTyCon tc a
+        TyConApp tc' tys       -> tc' == tc || any (occursTyCon tc) tys
+        ForAllTy _ t           -> occursTyCon tc t
+        FunTy _ _ a b          -> occursTyCon tc a || occursTyCon tc b
+        CastTy t _             -> occursTyCon tc t
+        CoercionTy _           -> False
+        LitTy _                -> False
+
+-- | Discharge the hypotheses of one verified case. The branch theorems
+-- must prove the substituted goal lines (checked by 'casesThm'), and
+-- the context of each branch must consist of its own hypotheses plus
+-- the hypotheses already in scope from enclosing inductions. The
+-- conclusion keeps the enclosing hypotheses and drops only this plan's.
+indThm :: InductionPlan -> [Theorem] -> KernelM Theorem
+indThm plan branch_thms =
+  withScope "indThm" $
+  do
+    let branches = ip_branches plan
+        own = concat branches
+    in_scope <- currentHyps
+    let outer = filter (\h -> not (any (sameHyp h) own)) in_scope
+        available ihs h = any (sameHyp h) ihs || any (sameHyp h) outer
+    when (length branch_thms /= length branches) $
+      throwError $
+        "Induction: the plan has " ++ show (length branches) ++
+        " branches, but " ++ show (length branch_thms) ++ " branch proofs were given."
+    forM_ (zip3 [1 :: Int ..] branch_thms branches) $ \(i, thm, ihs) -> do
+      let stray = filter (not . available ihs) (thmCtx thm)
+      unless (null stray) $
+        throwError $
+          "Induction branch " ++ show i ++ " used a hypothesis that is not available in it." ++
+          concat ["\n  " ++ prettyExpr (hyp_lhs h) ++ " = " ++ prettyExpr (hyp_rhs h) | h <- stray] ++ "\n"
+    thm <- casesThm [] (ip_case plan) (ip_lhs plan) (ip_rhs plan) branch_thms
+    return thm { thmCtx = filter (\h -> not (any (sameHyp h) own)) (thmCtx thm) }
 
 -- | Guard for 'RuleAt': the fired rule must come from the registry.
 checkRegistered :: PostlDef -> KernelM ()
@@ -1225,6 +1500,10 @@ mkRulePstl hscEnv pstl_id pstl_binds pstl_lhs pstl_rhs =
 madePostulate :: Id -> Theorem -> KernelM ()
 madePostulate fn_id thm =
   do
+    unless (null (thmCtx thm)) $
+      throwError $
+        "Internal error. The proof still depends on hypotheses that were not discharged." ++
+        concat ["\n  " ++ prettyExpr (hyp_lhs h) ++ " = " ++ prettyExpr (hyp_rhs h) | h <- thmCtx thm] ++ "\n"
     (f_id, f_body)     <- getBodyByFuncId fn_id
     let (pstl_binds, _) = collectBinders f_body
     hscEnv             <- gets st_hscenv

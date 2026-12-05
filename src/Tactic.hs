@@ -11,8 +11,8 @@ endpoints, so a tactic — standard or user-defined — cannot substitute
 an unrelated equation; it can only make a proof fail.
 
 The standard tactics ('def', 'prop', 'extProp', 'inst', 'eta', 'beta',
-'defRec') are ordinary 'Tactic' values built on the trusted kernel API,
-exactly like the tactics a proof module defines itself.
+'defRec', 'rec') are ordinary 'Tactic' values built on the trusted
+kernel API, exactly like the tactics a proof module defines itself.
 -}
 module Tactic
   ( -- * The tactic type
@@ -25,6 +25,7 @@ module Tactic
   , qed, postulate
     -- * Standard tactics
   , def, defRec, prop, extProp, inst, beta, eta, reversed, tryBothWays
+  , rec, recNamed
     -- * Site selection helpers
   , firstDiff, nAppearance
   ) where
@@ -36,6 +37,7 @@ import Control.Monad.State.Lazy (gets)
 import Control.Applicative ((<|>))
 import Data.Bifunctor (bimap)
 import Data.Functor ((<&>))
+import Data.List (intercalate)
 
 import Kernel
 import AstInfo (NameRef(..), nameMatchesId)
@@ -112,6 +114,40 @@ beta expr control = Just . symThm <$> kernelBeta control expr
 -- | Eta-reduce at the first difference between the lines.
 eta :: Tactic
 eta = etaOne
+
+-- | Use an induction hypothesis at the first difference between the
+-- lines. Only available inside a case branch that the checker has
+-- recognized as an induction over a declaration parameter; the
+-- hypothesis whose left-hand side matches the difference is selected
+-- automatically (innermost branch first).
+rec :: Tactic
+rec = recOne Nothing
+
+-- | Like 'rec', but select the hypothesis of the recursive field
+-- bound as the given name, e.g. @T.recNamed \"xs\"@.
+recNamed :: String -> Tactic
+recNamed = recOne . Just
+
+recOne :: Maybe String -> Tactic
+recOne mb_name expr control = withScope hdr $ do
+  hyps <- currentHyps
+  let visible = case mb_name of
+        Nothing -> hyps
+        Just nm -> filter ((== nm) . hypBinderName) hyps
+  (diff_expr, ctx) <- firstDiff control expr
+  case filter (\hyp -> alphaEq diff_expr (hypLhs hyp)) visible of
+    hyp : _ -> Just <$> kernelStep expr (HypAt ctx diff_expr hyp) control
+    []     -> throwError $
+      "No induction hypothesis matches the rewrite site." ++
+      maybe "" (\nm -> "\n  requested name: " ++ show nm) mb_name ++
+      "\n  site: " ++ prettyExpr diff_expr ++
+      "\n  available: " ++ availableNames hyps ++ "\n"
+  where
+    hdr = case mb_name of
+      Nothing -> "rec"
+      Just nm -> "recNamed " ++ show nm
+    availableNames [] = "none"
+    availableNames xs = intercalate ", " (map hypBinderName xs)
 
 -- | Flip a direction-fixed tactic: prove @l ≡ r@ as the mirror of
 -- what @t@ proves.

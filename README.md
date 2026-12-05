@@ -49,6 +49,15 @@ or
 cabal run checkProofs -- <file path>
 ```
 
+### Induction
+
+A bare `case` on a declaration parameter with every constructor listed
+enables structural induction. Inside a branch, `T.rec` uses the hypothesis
+for the recursive field matching the first difference, and
+`T.recNamed "xs"` selects it by binder name. Nested patterns (`x:y:zs`),
+default alternatives and nested/non-positive recursion are rejected in this
+version. See [examples/ProofsInduction.hs](examples/ProofsInduction.hs).
+
 ### Unfolding external definitions
 
 By default the checker only unfolds definitions from the checked module and
