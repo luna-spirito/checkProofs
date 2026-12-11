@@ -55,8 +55,11 @@ A bare `case` on a declaration parameter with every constructor listed
 enables structural induction. Inside a branch, `T.rec` uses the hypothesis
 for the recursive field matching the first difference, and
 `T.recNamed "xs"` selects it by binder name. Nested patterns (`x:y:zs`),
-default alternatives and nested/non-positive recursion are rejected in this
-version. See [examples/ProofsInduction.hs](examples/ProofsInduction.hs).
+default alternatives and non-positive recursion are rejected in this
+version. A nested recursive field (`rs` in `data Rose a = Rose a [Rose a]`)
+gets its hypothesis from a `case` on it inside the branch, at the position of
+the field; the branches of that nested `case` prove the same goal for the
+nested type. See [examples/ProofsInduction.hs](examples/ProofsInduction.hs).
 
 ### Unfolding external definitions
 

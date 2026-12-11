@@ -18,4 +18,13 @@ maybeEq m :: Maybe a -> Maybe a
 listEq a :: [a] -> [a]
     a
     ==> a
-proved: 6, failed: 0
+mapIdApp p q :: [a] -> [a] -> [a]
+    map id (app p q)
+    ==> app p q
+pairId p q :: [a] -> [b] -> ([a], [b])
+    (,) (map id p) (map id q)
+    ==> (,) p q
+roseId r :: Rose a -> Rose a
+    mapRose id r
+    ==> r
+proved: 9, failed: 0

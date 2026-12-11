@@ -89,3 +89,76 @@ listEq a =
        x:xs  -> x:xs  === x:xs
  === a
 
+app :: [a] -> [a] -> [a]
+app [] ys         = ys
+app (x:xs) ys     = x : app xs ys
+
+-- A case line inside a branch: the inner split is checked on its own,
+-- here as an induction over the second parameter, with its own
+-- hypothesis @T.rec@ uses in the @y:ys@ branch.
+mapIdApp :: [a] -> [a] -> [a]
+mapIdApp p q =
+     map id (app p q)
+ === case p of
+      [] ->
+           map id (app [] q)             --. T.def 'app
+        === map id q
+        === case q of
+             []    -> map id []          --. T.def 'map
+                 === []
+             y:ys  -> map id (y:ys)      --. T.def 'map
+                 === id y : map id ys    --. T.def 'id
+                 === y : map id ys       --. T.rec
+                 === y : ys
+        === q                         --. T.reversed (T.def 'app)
+        === app [] q
+      x:xs ->
+           map id (app (x:xs) q)         --. T.def 'app
+        === map id (x : app xs q)        --. T.def 'map
+        === id x : map id (app xs q)     --. T.def 'id
+        === x : map id (app xs q)        --. T.rec
+        === x : app xs q                 --. T.reversed (T.def 'app)
+        === app (x:xs) q
+ === app p q
+
+-- A case line inside a line: the split happens in one component of a
+-- pair, the rest of the line is untouched.
+pairId :: [a] -> [b] -> ([a], [b])
+pairId p q =
+     (map id p, map id q)
+ === (map id p, case q of
+       []   -> map id []          --. T.def 'map
+           === []
+       y:ys -> map id (y:ys)     --. T.def 'map
+           === id y : map id ys     --. T.def 'id
+           === y : map id ys        --. T.rec
+           === y : ys)
+ === (map id p, q)               --. T.prop 'mapIdEqId
+ === (p, q)
+
+-- Nested recursion: the nested field `rs` gets its hypothesis from the
+-- `case` on it inside the branch, at the position of the field. The
+-- branches of that nested `case` prove the same goal for the nested
+-- type by an induction of their own.
+data Rose a = Rose a [Rose a]
+
+mapRose :: (a -> b) -> Rose a -> Rose b
+mapRose f (Rose x rs) = Rose (f x) (map (mapRose f) rs)
+
+roseId :: Rose a -> Rose a
+roseId r =
+     mapRose id r
+ === case r of
+      Rose x rs ->
+           mapRose id (Rose x rs)                        --. T.def 'mapRose
+        === Rose (id x) (map (mapRose id) rs)
+        === Rose (id x) (case rs of
+             []   -> map (mapRose id) []                 --. T.def 'map
+                 === []
+             y:ys -> map (mapRose id) (y:ys)             --. T.def 'map
+                 === mapRose id y : map (mapRose id) ys  --. T.rec
+                 === y : map (mapRose id) ys             --. T.rec
+                 === y : ys)
+        === Rose (id x) rs                               --. T.def 'id
+        === Rose x rs
+ === r

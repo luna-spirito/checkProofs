@@ -46,11 +46,12 @@ import System.Directory
 import Control.Monad.State.Lazy ( StateT, runStateT, gets, modify )
 import Control.Monad.Except ( ExceptT, runExceptT, MonadError(..) )
 import Control.Exception (SomeException)
-import Control.Monad (filterM, unless)
-import Data.Maybe (maybeToList)
+import Control.Monad (filterM, guard, unless)
+import Data.Maybe (mapMaybe, maybeToList)
 import Data.Generics.Uniplate.Data (universe)
 import Data.Functor ((<&>))
 import Data.List (find, isPrefixOf, nubBy, unsnoc, partition)
+import Data.Bifunctor (first)
 import Data.Function (on)
 import Unsafe.Coerce (unsafeCoerce)
 
@@ -61,7 +62,10 @@ import Kernel
     , getStrById, inlineLets, FuncDef
     , kernelBeta
     , caseSplitLeaves, substVars
-    , InductionPlan, Hyp, ipVar, ipBranchIhs
+    , Ctx(..), plugCtx, mapCtxExprs, congrThm
+    , Pf(..), kernelStep
+    , InductionPlan, Hyp, ipVar, ipBranchIhs, ipNested
+    , NestedCaseAny(..), NestedCase, ncCase, ncLhs, ncRhs, ncBranchIhs, npHyp
     , indPlan, indThm, pushHyps, popHyps
     )
 import qualified Kernel (transThm, madePostulate, casesThm)
@@ -289,11 +293,11 @@ withHypsC hyps act =
     zoomKernel popHyps
     return r
 
-indPlanK :: CoreExpr -> CoreExpr -> CoreExpr -> CheckerM (Maybe InductionPlan)
-indPlanK ce lhs rhs = zoomKernel $ Kernel.indPlan ce lhs rhs
+indPlanK :: [NestedCaseAny] -> CoreExpr -> CoreExpr -> CoreExpr -> CheckerM (Maybe InductionPlan)
+indPlanK proposals ce lhs rhs = zoomKernel $ Kernel.indPlan proposals ce lhs rhs
 
-indThmK :: InductionPlan -> [Theorem] -> CheckerM Theorem
-indThmK plan brs = zoomKernel $ Kernel.indThm plan brs
+indThmK :: InductionPlan -> [Theorem] -> [[Theorem]] -> CheckerM Theorem
+indThmK plan brs nested = zoomKernel $ Kernel.indThm plan brs nested
 
 transThm :: Theorem -> Theorem -> CheckerM Theorem
 transThm tl tr = zoomKernel $ Kernel.transThm tl tr
@@ -381,9 +385,17 @@ resolveTactics st = do
   loadErr ann e = "Failed to load tactic " ++ prettyString ann ++ ".\n" ++ e
 
 -- | One element of a proof chain: a line (with its tactic
--- annotation, if any) or a bare case line recognized as a case
--- split (with its per-leaf branch chains).
-data Elem = ELine CoreExpr (Maybe CoreExpr) | ECase CoreExpr [[Conversion]]
+-- annotation, if any) or a bare case line recognized as a case split:
+-- its case expression, the position it occupies in the lines around
+-- it and its per-leaf branch chains.
+data Elem
+  = ELine CoreExpr (Maybe CoreExpr)
+  | ECase CoreExpr Ctx [[Conversion]]
+
+-- | The line an element stands for.
+elemLine :: Elem -> CoreExpr
+elemLine (ELine l _)      = l
+elemLine (ECase ce ctx _) = plugCtx ctx ce
 
 -- | Helper function for collecting conversions from function defenition
 collectConvrs :: FuncDef -> [DeclConversions]
@@ -414,61 +426,80 @@ collectConvrs (f_id, f_body) = case convs of
   -- non-recursive let-bindings of the declaration body
   js_top = fst (stripLets f_body)
 
-  chainConvs js = go . chainElems js
+  -- a case line is read against the line before it, which tells where
+  -- the case sits; the first line of a chain has none
+  chainConvs js = go . chainElems js Nothing
     where
     go (ELine l ann : rest)
       | maybe False isQedAnn ann = go rest
       | otherwise = case rest of
-          ELine l' _   : rest' -> mkConv l l' ann Nothing : go rest
-          ECase ce brs : rest' -> splitConv l ce brs rest'
-          []                   -> []
-    go (ECase _ _ : _) = []   -- a chain never starts with a case line
+          ELine l' _       : _     -> mkConv l l' ann Nothing : go rest
+          ECase ce ctx brs : rest' -> splitConv l ce ctx brs rest' : go rest'
+          []                       -> []
+    -- a chain never starts with a case line
+    go (ECase {} : _) = []
     go [] = []
-    splitConv l ce brs rest = case rest of
-      -- no goal line after the split: the branch endpoint checks
-      -- against the case expression fail in the analysis
-      ELine l' _ : rest' -> mkConv l l' Nothing (Just (ce, brs)) : go rest
-      _                  -> mkConv l ce Nothing (Just (ce, brs)) : go rest
-
+    -- the case line connects the lines on both sides of it through the
+    -- position it occupies in them; without a goal line after it, or
+    -- with one that differs from the line before at another position
+    -- too, it is an ordinary line
+    splitConv l ce ctx brs rest = case rest of
+      ELine l' _ : _ | Just sp <- mkSplit ctx ce brs l l' -> mkSplitConv l l' sp
+      _ -> mkConv l (elemLine (ECase ce ctx brs)) Nothing Nothing
+    mkSplit ctx ce brs l l' = do
+      lhs <- plugee ctx l
+      rhs <- plugee ctx l'
+      return Split { sp_case = ce, sp_ctx = ctx, sp_lhs = lhs
+                   , sp_rhs = rhs, sp_branches = brs }
+    mkSplitConv l l' sp = Conversion
+      { cn_lhs = l, cn_rhs = l', cn_ann = Nothing, cn_split = Just sp }
   mkConv lhs rhs ann mb_split = Conversion
     { cn_lhs = lhs, cn_rhs = rhs, cn_ann = ann, cn_split = mb_split }
 
-  chainElems js e
+  -- the line before a line tells where a case sits in it; the first
+  -- line of a chain has none
+  chainElems js prev e
     | isEqqApp e = case collectArgs e of
-        (Var _, _ : left : right : _) -> chainElems js left ++ [lineElem js right]
+        (Var _, _ : left : right : _) -> case chainElems js prev left of
+          []   -> []
+          els  -> els ++ [lineElem js (bareLine (last els)) right]
         _ -> []
-    | otherwise = [lineElem js e]
+    | otherwise = [lineElem js prev e]
+  -- a case line follows a bare line only: a line carrying a tactic
+  -- annotation proves its own step, to an ordinary line
+  bareLine (ELine l Nothing) = Just l
+  bareLine _                = Nothing
   -- a bare case line with a recognized split shape and a non-empty
   -- chain in every branch is a case-split element; any other line is
   -- a normal chain member (an annotated case line fails honestly as
   -- a normal conversion)
-  lineElem js e = case toLine e of
-    (e', Nothing) | Just brs <- splitBrs js e' -> ECase e' brs
+  lineElem js prev e = case toLine e of
+    (e', Nothing) | Just (ce, ctx, brs) <- splitBrs js prev e' -> ECase ce ctx brs
     (e', ann) -> ELine e' ann
-  splitBrs js e = let (js', ce) = stripLets e in case ce of
-    Case {} | Just brs <- caseBranches (js ++ js') ce
-            , all (not . null) brs -> Just brs
-    _ -> Nothing
+  -- the line at the case position: the lines around it must differ
+  -- there only (join points the line introduces go with the split)
+  splitBrs js prev e = do
+    let (js', e') = stripLets e
+    before <- prev
+    (ctx, ce) <- caseInLine before e'
+    brs <- caseBranches (js ++ js') ce
+    guard (all (not . null) brs)
+    return (ce, ctx, brs)
 
   -- branch chains of a split line: the live leaves of its tree, each
-  -- leaf's chain substituted along its path commitments; the kernel
-  -- service 'casesThm' computes the expected endpoints with the very
-  -- same substitution
+  -- leaf read as a chain of its own (so a case line inside a branch is
+  -- a split again) and substituted along its path commitments; the
+  -- kernel service 'casesThm' computes the expected endpoints with the
+  -- very same substitution
   caseBranches js ce = case caseSplitLeaves js ce of
-    Right leaves -> Just [ branchChain sub (chainLines body) | (sub, body) <- leaves ]
+    Right leaves -> Just [ branchChain sub (chainConvs js body) | (sub, body) <- leaves ]
     Left _       -> Nothing
-  branchChain sub = go
-    where
-    go ((l, ann) : rest@((l', _) : _))
-      | maybe False isQedAnn ann = go rest
-      | otherwise = mkConv (substVars sub l) (substVars sub l') ann Nothing : go rest
-    go _ = []
-
-  chainLines e
-    | isEqqApp e = case collectArgs e of
-        (Var _, _ : left : right : _) -> chainLines left ++ [toLine right]
-        _ -> []
-    | otherwise = [toLine e]
+  branchChain sub = map (inConv (substVars sub))
+  inConv f c = c { cn_lhs = f (cn_lhs c), cn_rhs = f (cn_rhs c)
+                 , cn_split = fmap (inSplit f) (cn_split c) }
+  inSplit f sp = sp { sp_case = f (sp_case sp), sp_ctx = mapCtxExprs f (sp_ctx sp)
+                    , sp_lhs = f (sp_lhs sp), sp_rhs = f (sp_rhs sp)
+                    , sp_branches = map (map (inConv f)) (sp_branches sp) }
   toLine e = case collectArgs e of
     (Var v, _ : line : ann : _)
       | getStrById v == "--." -> (fst (stripTrailingAnn line), Just ann)
@@ -508,6 +539,30 @@ stripLets :: CoreExpr -> ([(Id, CoreExpr)], CoreExpr)
 stripLets (Let (NonRec j rhs) body) = (js ++ [(j, rhs)], tree)
   where (js, tree) = stripLets body
 stripLets e = ([], e)
+
+-- | Where a case line sits in the line before it: the one position
+-- where the two differ, if the line before agrees with it everywhere
+-- else (the whole line included).
+caseInLine :: CoreExpr -> CoreExpr -> Maybe (Ctx, CoreExpr)
+caseInLine = go
+  where
+    -- the frames found on the way down wrap the position found below
+    go a b
+      | alphaEq a b = Nothing
+      | otherwise = case b of
+          Case {} -> Just (Hole, b)
+          App f x
+            | App g y <- a, alphaEq y x -> first (\ctx -> CAppF ctx x) <$> go g f
+            | App g y <- a, alphaEq g f -> first (CAppA g) <$> go y x
+          _ -> Nothing
+
+-- | The expression a line has at the position of a context, if it
+-- agrees with the context everywhere else.
+plugee :: Ctx -> CoreExpr -> Maybe CoreExpr
+plugee Hole e = Just e
+plugee (CAppF ctx arg) (App f x) | alphaEq x arg = plugee ctx f
+plugee (CAppA g ctx) (App f x) | alphaEq f g = plugee ctx x
+plugee _ _ = Nothing
 
 -- | Arguments of a definition: the leading value-lambda binders of
 -- its body; type-lambda and dictionary binders are skipped.
@@ -614,14 +669,10 @@ analyzeModuleSt checkerST =
                   " (" ++ show (length cnvrs) ++ " conversions)") $
       do
         newDeclCnvrs decl_id
-        transitions <- mapM analyzeOne cnvrs
+        transitions <- mapM analyzeConversion cnvrs
         thms        <- chainThms transitions
         mapM_ (madePostulate decl_id) thms
         return (decl_id, thms)
-      where
-        analyzeOne c = case cn_split c of
-          Nothing             -> analyzeConvrs c
-          Just (ce, branchss) -> analyzeCaseConvrs c ce branchss
 
     -- A decl defined by pattern matching desugars to several
     -- disconnected chains (one per equation clause); fold each into
@@ -637,91 +688,91 @@ analyzeModuleSt checkerST =
 
 
 ---- ANALYZE SINGLE CONVERSION
--- | Main function entry for analyzing single conversion: take its
--- counter slot and dispatch on the kind.
-analyzeConvrs :: Conversion -> CheckerM Theorem
-analyzeConvrs c =
-  do
-    incCnvrsCounter
-    n <- gets st_cnvrs_count
-    m <- totalConvs
-    analyzeConvrsAt n m c
+-- | Analyze one conversion of a chain: a plain line transition or a
+-- case split. The same dispatch serves the branches of a split, where
+-- a case line inside a branch chain is a split again.
+analyzeConversion :: Conversion -> CheckerM Theorem
+analyzeConversion c = case cn_split c of
+  Nothing  -> analyzeConvrs c
+  Just sp  -> analyzeCaseConvrs sp
 
 -- | Analyze a plain conversion: run the compiled tactic on the
 -- transition's endpoints. The theorem comes from the kernel API
 -- whatever the tactic does; here the checker only verifies that it is
 -- about exactly this conversion, so the tactic cannot substitute an
 -- unrelated equation. This check is universal: it guards standard and
--- user tactics alike.
-analyzeConvrsAt :: Int -> Int -> Conversion -> CheckerM Theorem
-analyzeConvrsAt n m Conversion{..} =
-  withScopeC ("conv " ++ show n ++ "/" ++ show m ++ ": " ++ ppAnn cn_ann) $
-    catchCtx n m (ppAnn cn_ann) $
-      case cn_ann of
-        -- bare @a === b@: proved by the trusted normalizer, no
-        -- tactic involved; failing compare lands in the log
-        Nothing -> zoomKernel (kernelBeta cn_lhs cn_rhs)
-        Just ann
-          | isPostulateAnn ann -> return $ postThm cn_lhs cn_rhs
-          | otherwise -> do
-              tactic <- lookupTactic ann
-              mthm <- zoomKernel (tactic cn_lhs cn_rhs)
-              case mthm of
-                Nothing -> throwError $
-                  "Tactic " ++ prettyString ann ++ " gave no proof."
-                Just thm
-                  | alphaEq (thmLeft thm) cn_lhs && alphaEq (thmRight thm) cn_rhs -> return thm
-                  | otherwise -> throwError $
-                      "Tactic " ++ prettyString ann ++ " returned a theorem about other terms:" ++
-                      "\n  proved: " ++ prettyExpr (thmLeft thm) ++
-                      "\n     and: " ++ prettyExpr (thmRight thm) ++
-                      "\n  but the conversion is: " ++ prettyExpr cn_lhs ++
-                      "\n                    ==: " ++ prettyExpr cn_rhs ++ "\n"
+-- user tactics alike. A bare @a === b@ is proved by the trusted
+-- normalizer, no tactic involved.
+analyzeConvrs :: Conversion -> CheckerM Theorem
+analyzeConvrs Conversion{..} = asConversion (ppAnn cn_ann) $
+  case cn_ann of
+    Nothing -> zoomKernel (kernelBeta cn_lhs cn_rhs)
+    Just ann
+      | isPostulateAnn ann -> return $ postThm cn_lhs cn_rhs
+      | otherwise -> do
+          tactic <- lookupTactic ann
+          mthm <- zoomKernel (tactic cn_lhs cn_rhs)
+          case mthm of
+            Nothing -> throwError $
+              "Tactic " ++ prettyString ann ++ " gave no proof."
+            Just thm
+              | alphaEq (thmLeft thm) cn_lhs && alphaEq (thmRight thm) cn_rhs -> return thm
+              | otherwise -> throwError $
+                  "Tactic " ++ prettyString ann ++ " returned a theorem about other terms:" ++
+                  "\n  proved: " ++ prettyExpr (thmLeft thm) ++
+                  "\n     and: " ++ prettyExpr (thmRight thm) ++
+                  "\n  but the conversion is: " ++ prettyExpr cn_lhs ++
+                  "\n                    ==: " ++ prettyExpr cn_rhs ++ "\n"
+
+-- | Take a counter slot for a conversion and scope its failure: every
+-- failing conversion reports where it sits (decl, position in the
+-- chain) and what was tried.
+asConversion :: String -> CheckerM a -> CheckerM a
+asConversion what act = do
+  incCnvrsCounter
+  n <- gets st_cnvrs_count
+  m <- totalConvs
+  withScopeC ("conv " ++ show n ++ "/" ++ show m ++ ": " ++ what) $
+    catchCtx n m what act
 
 -- | Analyze a case-split conversion: the case line between the outer
--- lines. Every branch chain is checked like a normal chain, then the
--- kernel verifies the split's coverage and glues the branches into
--- the theorem about the outer endpoints; the whole split sits in the
--- scope of its own conversion counter entry.
-analyzeCaseConvrs :: Conversion -> CoreExpr -> [[Conversion]] -> CheckerM Theorem
-analyzeCaseConvrs conv ce branchss =
-  do
-    incCnvrsCounter
-    n <- gets st_cnvrs_count
-    m <- totalConvs
-    withScopeC ("conv " ++ show n ++ "/" ++ show m ++ ": cases") $
-      catchCtx n m "cases" $
-        do
-          unless (all (not . null) branchss) $
-            throwError "Case split: every branch must contribute at least one conversion."
-          js <- declJoins
-          args <- currentDeclArgs
-          mplan <- indPlanK ce (cn_lhs conv) (cn_rhs conv)
-          let usable = case mplan of
-                Just plan
-                  | null js
-                  , ipVar plan `elem` args
-                  , length branchss == length (ipBranchIhs plan) -> Just plan
-                _ -> Nothing
-          case usable of
-            Just plan -> do
-              let ihss = ipBranchIhs plan
-              branch_thms <- sequence
-                [ withHypsC ihs (branchThm steps)
-                | (ihs, steps) <- zip ihss branchss ]
-              indThmK plan branch_thms
-            Nothing -> do
-              branch_thms <- mapM branchThm branchss
-              casesThm js ce (cn_lhs conv) (cn_rhs conv) branch_thms
+-- lines, at its position in them. Every branch chain is checked like a
+-- normal chain, then the kernel verifies the split's coverage and
+-- glues the branches into the theorem about the outer endpoints at the
+-- case position, lifted to the whole lines by 'Kernel.congrThm'; the
+-- whole split sits in the scope of its own conversion counter entry.
+analyzeCaseConvrs :: Split -> CheckerM Theorem
+analyzeCaseConvrs sp =
+  asConversion "cases" $
+    do
+      let ce = sp_case sp
+          branchss = sp_branches sp
+      unless (all (not . null) branchss) $
+        throwError "Case split: every branch must contribute at least one conversion."
+      js <- declJoins
+      args <- currentDeclArgs
+      mplan <- indPlanK (nestedProposals branchss) ce (sp_lhs sp) (sp_rhs sp)
+      let usable = case mplan of
+            Just plan
+              | null js
+              , ipVar plan `elem` args
+              , length branchss == length (ipBranchIhs plan) -> Just plan
+            _ -> Nothing
+      thm <- case usable of
+        Just plan -> do
+          -- every root branch works under its own hypotheses and the
+          -- nested goal of each of its nested cases
+          let ihss     = ipBranchIhs plan
+              nestedss = ipNested plan
+          parts <- sequence
+            [ withHypsC (ihs ++ map npHyp ncs) (branchThm ncs steps)
+            | (ihs, ncs, steps) <- zip3 ihss nestedss branchss ]
+          indThmK plan (map fst parts) (concatMap snd parts)
+        Nothing -> do
+          branch_thms <- mapM (fmap fst . branchThm []) branchss
+          casesThm js ce (sp_lhs sp) (sp_rhs sp) branch_thms
+      return (congrThm (sp_ctx sp) thm)
   where
-    branchThm steps = mapM analyzeConvrs steps >>= connected
-    connected []     = throwError "Internal error. Branch with no conversions."
-    connected (t:ts) = go t ts
-      where
-        go acc [] = return acc
-        go acc (u:us)
-          | alphaEq (thmRight acc) (thmLeft u) = transThm acc u >>= \acc' -> go acc' us
-          | otherwise = throwError "Case-split branch chain is disconnected."
     -- the join points the split tree may jump into: the leading
     -- let-bindings of the declaration under analysis
     declJoins = do
@@ -729,6 +780,85 @@ analyzeCaseConvrs conv ce branchss =
       funcdefs <- gets (st_funcdefs . st_kernel)
       return $ maybe [] (\d ->
         maybe [] (fst . stripLets . snd) (find ((== d) . fst) funcdefs)) m_decl
+
+-- | The case lines of the direct branch chains of a split that split
+-- on a variable: what the kernel may take as the nested cases of an
+-- induction plan, one per case line.
+nestedProposals :: [[Conversion]] -> [NestedCaseAny]
+nestedProposals =
+  nubBy same . mapMaybe proposal . concat
+  where
+    proposal c
+      | Just sp <- cn_split c
+      , Case (Var w) _ _ _ <- sp_case sp =
+          Just NestedCaseAny { na_var = w, na_case = sp_case sp
+                             , na_lhs = sp_lhs sp, na_rhs = sp_rhs sp }
+      | otherwise = Nothing
+    -- one case line, met twice: two case lines of the same shape have
+    -- their own pattern binders
+    same a b = sameCase (na_case a) (na_case b)
+
+-- | Whether two case expressions are the same case line: same pattern
+-- binders, which are unique to a line.
+sameCase :: CoreExpr -> CoreExpr -> Bool
+sameCase a b = caseBinders a == caseBinders b
+  where
+    caseBinders (Case _ _ _ alts) = concat [bs | Alt _ bs _ <- alts]
+    caseBinders _                 = []
+
+-- | The theorem of one branch chain of a case split, and the leaf
+-- theorems of the nested cases @ncs@ the chain proves (a root branch
+-- gets the nested cases of its plan; any other chain none), in the
+-- order of @ncs@.
+branchThm :: [NestedCase] -> [Conversion] -> CheckerM (Theorem, [[Theorem]])
+branchThm ncs steps = do
+  parts <- mapM (stepThm ncs) steps
+  thm   <- connected (map fst parts)
+  return (thm, mapMaybe (`lookup` concatMap snd parts) [0 .. length ncs - 1])
+
+-- | One conversion of a branch chain: a nested case of the plan is
+-- proved by that case (the goal is in scope in the root branch) and
+-- returns its leaf theorems with the index of the case; any other
+-- conversion is checked on its own.
+stepThm :: [NestedCase] -> Conversion -> CheckerM (Theorem, [(Int, [Theorem])])
+stepThm ncs c
+  | Just sp <- cn_split c
+  , Just (k, nc) <- find (\(_, nc) -> sameNested nc sp) (zip [0 ..] ncs) =
+      nestedThm k nc c sp
+  | otherwise = (\thm -> (thm, [])) <$> analyzeConversion c
+  where
+    -- the conversion is the nested case if it is the same case line and
+    -- connects the same lines
+    sameNested nc sp = sameCase (ncCase nc) (sp_case sp)
+                    && alphaEq (ncLhs nc) (sp_lhs sp) && alphaEq (ncRhs nc) (sp_rhs sp)
+
+-- | A nested case of an induction plan, as a split conversion of its
+-- root branch: the step over the case line is made by the nested goal
+-- at the case position, and the branches prove the goal for their
+-- constructor under the hypotheses the kernel gives them.
+nestedThm :: Int -> NestedCase -> Conversion -> Split -> CheckerM (Theorem, [(Int, [Theorem])])
+nestedThm k nc c sp =
+  asConversion "cases" $ do
+    let ihss = ncBranchIhs nc
+    unless (length (sp_branches sp) == length ihss) $
+      throwError "Internal error. Nested case with a wrong number of branches."
+    parts <- sequence
+      [ withHypsC ihs (branchThm [] steps)
+      | (ihs, steps) <- zip ihss (sp_branches sp) ]
+    step <- zoomKernel $
+      kernelStep (cn_lhs c) (HypAt (sp_ctx sp) (ncLhs nc) (npHyp nc)) (cn_rhs c)
+    return (step, [(k, map fst parts)])
+
+-- | Chain the theorems of a branch chain: each must start where the
+-- previous one ends.
+connected :: [Theorem] -> CheckerM Theorem
+connected []     = throwError "Internal error. Branch with no conversions."
+connected (t:ts) = go t ts
+  where
+    go acc [] = return acc
+    go acc (u:us)
+      | alphaEq (thmRight acc) (thmLeft u) = transThm acc u >>= \acc' -> go acc' us
+      | otherwise = throwError "Case-split branch chain is disconnected."
 
 -- | The value parameters of the declaration under analysis. Induction
 -- is allowed only when the case splits on one of them.
@@ -755,9 +885,7 @@ totalConvs = do
   decls  <- gets st_declconvrs
   return $ case m_decl of
     Nothing -> 0
-    Just d  -> maybe 0 (sum . map convCount . snd) (find ((== d) . fst) decls)
-  where
-    convCount c = 1 + maybe 0 (sum . map length . snd) (cn_split c)
+    Just d  -> maybe 0 (sum . map (length . convrSteps) . snd) (find ((== d) . fst) decls)
 
 lookupTactic :: CoreExpr -> CheckerM Tactic
 lookupTactic ann = do

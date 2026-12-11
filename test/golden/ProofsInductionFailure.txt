@@ -54,7 +54,7 @@ recAfterCase m :: Maybe a -> Maybe a
                  │  ├─ Try simplifyOptFunc n=0
                  │  └─ Try simplifyOptFunc n=0
                  └─ indPlan
-                    └─ Induction not available: the case has no direct recursive fields.
+                    └─ Induction not available: the case has no direct recursive fields and no nested case.
 nestedPattern a :: [a] -> [a]
     map id a
     ==> a
@@ -110,32 +110,46 @@ nestedPattern a :: [a] -> [a]
                  │               expr: map id
                  └─ indPlan
                     └─ Induction not available: the case has nested pattern matches.
-roseId r :: Rose a -> Rose a
+roseIdNoNestedCase r :: Rose a -> Rose a
     mapRose id r
     ==> r
-    error: conversion 1/3 of 'roseId' (cases) failed:
-           conversion 3/3 of 'roseId' (rec) failed:
+    error: conversion 1/4 of 'roseIdNoNestedCase' (cases) failed:
+           conversion 4/4 of 'roseIdNoNestedCase' (rec) failed:
            No induction hypothesis matches the rewrite site.
-             site: id x
+             site: map (mapRose id) rs
              available: none
 
-           └─ decl roseId (1 conversions)
-              ├─ !! conversion 1/3 of 'roseId' (cases) failed:
-              └─ conv 1/3: cases
-                 ├─ !! conversion 1/3 of 'roseId' (cases) failed:
-                 ├─ conv 3/3: rec
-                 │  ├─ !! conversion 3/3 of 'roseId' (rec) failed:
+           └─ decl roseIdNoNestedCase (1 conversions)
+              ├─ !! conversion 1/4 of 'roseIdNoNestedCase' (cases) failed:
+              └─ conv 1/4: cases
+                 ├─ !! conversion 1/4 of 'roseIdNoNestedCase' (cases) failed:
+                 ├─ conv 4/4: rec
+                 │  ├─ !! conversion 4/4 of 'roseIdNoNestedCase' (rec) failed:
                  │  └─ rec
                  │     ├─ !! No induction hypothesis matches the rewrite site.
                  │     ├─ firstDiff result:
                  │     │  cntr_expr:
                  │     │  Rose x rs
                  │     │  expr:
+                 │     │  map (mapRose id) rs
+                 │     └─ Get diff:
+                 │          cntr_expr: rs
+                 │               expr: map (mapRose id) rs
+                 ├─ conv 3/4: def
+                 │  └─ def 'id
+                 │     ├─ Compare result: True
+                 │     ├─ DefAt id
+                 │     │  ├─ Try simplifyOptFunc n=0
+                 │     │  └─ Substitute def for function: id
+                 │     ├─ firstDiff result:
+                 │     │  cntr_expr:
+                 │     │  Rose x (map (mapRose id) rs)
+                 │     │  expr:
                  │     │  id x
                  │     └─ Get diff:
                  │          cntr_expr: x
                  │               expr: id x
-                 ├─ conv 2/3: def
+                 ├─ conv 2/4: def
                  │  └─ def 'mapRose
                  │     ├─ Compare result: True
                  │     ├─ DefAt mapRose
@@ -150,5 +164,201 @@ roseId r :: Rose a -> Rose a
                  │          cntr_expr: Rose
                  │               expr: mapRose
                  └─ indPlan
-                    └─ Induction not available: the data type has a non-direct recursive occurrence.
-proved: 0, failed: 4
+                    └─ Induction not available: the case has no direct recursive fields and no nested case.
+roseWrongMotive r :: Rose a -> Rose a
+    mapRose id r
+    ==> r
+    error: conversion 1/6 of 'roseWrongMotive' (cases) failed:
+           Case-split branch proves other endpoints.
+             expected: map (mapRose id) []
+                  ==: []
+             proved:   []
+                  ==: []
+           └─ decl roseWrongMotive (1 conversions)
+              ├─ !! conversion 1/6 of 'roseWrongMotive' (cases) failed:
+              └─ conv 1/6: cases
+                 ├─ !! conversion 1/6 of 'roseWrongMotive' (cases) failed:
+                 ├─ conv 6/6: def
+                 │  └─ def 'id
+                 │     ├─ Compare result: True
+                 │     ├─ DefAt id
+                 │     │  ├─ Try simplifyOptFunc n=0
+                 │     │  └─ Substitute def for function: id
+                 │     ├─ firstDiff result:
+                 │     │  cntr_expr:
+                 │     │  Rose x rs
+                 │     │  expr:
+                 │     │  id x
+                 │     └─ Get diff:
+                 │          cntr_expr: x
+                 │               expr: id x
+                 ├─ conv 3/6: cases
+                 │  ├─ conv 5/6: beta
+                 │  │  ├─ Compare result: True
+                 │  │  ├─ Try simplifyOptFunc n=0
+                 │  │  └─ Try simplifyOptFunc n=0
+                 │  ├─ conv 4/6: beta
+                 │  │  ├─ Compare result: True
+                 │  │  ├─ Try simplifyOptFunc n=0
+                 │  │  └─ Try simplifyOptFunc n=0
+                 │  ├─ Compare result: True
+                 │  └─ HypAt rs
+                 ├─ conv 2/6: def
+                 │  └─ def 'mapRose
+                 │     ├─ Compare result: True
+                 │     ├─ DefAt mapRose
+                 │     │  ├─ Try simplifyOptFunc n=0
+                 │     │  └─ Substitute def for function: mapRose
+                 │     ├─ firstDiff result:
+                 │     │  cntr_expr:
+                 │     │  Rose (id x) (map (mapRose id) rs)
+                 │     │  expr:
+                 │     │  mapRose id (Rose x rs)
+                 │     └─ Get diff:
+                 │          cntr_expr: Rose
+                 │               expr: mapRose
+                 ├─ indPlan
+                 │  ├─ Induction plan on `r` with 1 branches, 0 hypotheses and 1 nested cases.
+                 │  └─ nested case on `rs`
+                 │     └─ Nested case on `rs` with 2 branches and 2 hypotheses.
+                 └─ indThm
+                    └─ !! Case-split branch proves other endpoints.
+rose2Steal r :: Rose2 a -> Rose2 a
+    mapRose2 id r
+    ==> r
+    error: conversion 1/11 of 'rose2Steal' (cases) failed:
+           Induction branch of nested case 1 used a hypothesis that is not available in it.
+             mapRose2 id t = t
+
+           └─ decl rose2Steal (1 conversions)
+              ├─ !! conversion 1/11 of 'rose2Steal' (cases) failed:
+              └─ conv 1/11: cases
+                 ├─ !! conversion 1/11 of 'rose2Steal' (cases) failed:
+                 ├─ conv 11/11: recNamed
+                 │  └─ recNamed "t"
+                 │     ├─ Compare result: True
+                 │     ├─ HypAt t
+                 │     ├─ firstDiff result:
+                 │     │  cntr_expr:
+                 │     │  Rose2 x t o
+                 │     │  expr:
+                 │     │  mapRose2 id t
+                 │     └─ Get diff:
+                 │          cntr_expr: t
+                 │               expr: mapRose2 id t
+                 ├─ conv 5/11: cases
+                 │  ├─ conv 10/11: recNamed
+                 │  │  └─ recNamed "j"
+                 │  │     ├─ Compare result: True
+                 │  │     ├─ HypAt j
+                 │  │     ├─ firstDiff result:
+                 │  │     │  cntr_expr:
+                 │  │     │  Rose2 x (mapRose2 id t) (Some j)
+                 │  │     │  expr:
+                 │  │     │  mapRose2 id j
+                 │  │     └─ Get diff:
+                 │  │          cntr_expr: j
+                 │  │               expr: mapRose2 id j
+                 │  ├─ conv 9/11: reversed (recNamed)
+                 │  │  └─ recNamed "t"
+                 │  │     ├─ Compare result: True
+                 │  │     ├─ HypAt t
+                 │  │     ├─ firstDiff result:
+                 │  │     │  cntr_expr:
+                 │  │     │  Rose2 x t (Some (mapRose2 id j))
+                 │  │     │  expr:
+                 │  │     │  mapRose2 id t
+                 │  │     └─ Get diff:
+                 │  │          cntr_expr: t
+                 │  │               expr: mapRose2 id t
+                 │  ├─ conv 8/11: recNamed
+                 │  │  └─ recNamed "t"
+                 │  │     ├─ Compare result: True
+                 │  │     ├─ HypAt t
+                 │  │     ├─ firstDiff result:
+                 │  │     │  cntr_expr:
+                 │  │     │  Rose2 x t (Some (mapRose2 id j))
+                 │  │     │  expr:
+                 │  │     │  mapRose2 id t
+                 │  │     └─ Get diff:
+                 │  │          cntr_expr: t
+                 │  │               expr: mapRose2 id t
+                 │  ├─ conv 7/11: def
+                 │  │  └─ def 'mapOpt
+                 │  │     ├─ Compare result: True
+                 │  │     ├─ DefAt mapOpt
+                 │  │     │  ├─ Try simplifyOptFunc n=0
+                 │  │     │  └─ Substitute def for function: mapOpt
+                 │  │     ├─ firstDiff result:
+                 │  │     │  cntr_expr:
+                 │  │     │  Rose2 x (mapRose2 id t) (Some (mapRose2 id j))
+                 │  │     │  expr:
+                 │  │     │  mapOpt (mapRose2 id) (Some j)
+                 │  │     └─ Get diff:
+                 │  │          cntr_expr: Some
+                 │  │               expr: mapOpt
+                 │  ├─ conv 6/11: def
+                 │  │  └─ def 'mapOpt
+                 │  │     ├─ Compare result: True
+                 │  │     ├─ DefAt mapOpt
+                 │  │     │  ├─ Try simplifyOptFunc n=0
+                 │  │     │  └─ Substitute def for function: mapOpt
+                 │  │     ├─ firstDiff result:
+                 │  │     │  cntr_expr:
+                 │  │     │  Rose2 x (mapRose2 id t) None
+                 │  │     │  expr:
+                 │  │     │  mapOpt (mapRose2 id) None
+                 │  │     └─ Get diff:
+                 │  │          cntr_expr: None
+                 │  │               expr: mapOpt (mapRose2 id)
+                 │  ├─ Compare result: True
+                 │  └─ HypAt o
+                 ├─ conv 4/11: def
+                 │  └─ def 'id
+                 │     ├─ Compare result: True
+                 │     ├─ DefAt id
+                 │     │  ├─ Try simplifyOptFunc n=0
+                 │     │  └─ Substitute def for function: id
+                 │     ├─ firstDiff result:
+                 │     │  cntr_expr:
+                 │     │  Rose2 x (mapRose2 id t) (mapOpt (mapRose2 id) o)
+                 │     │  expr:
+                 │     │  id x
+                 │     └─ Get diff:
+                 │          cntr_expr: x
+                 │               expr: id x
+                 ├─ conv 3/11: def
+                 │  └─ def 'mapRose2
+                 │     ├─ Compare result: True
+                 │     ├─ DefAt mapRose2
+                 │     │  ├─ Try simplifyOptFunc n=0
+                 │     │  └─ Substitute def for function: mapRose2
+                 │     ├─ firstDiff result:
+                 │     │  cntr_expr:
+                 │     │  Rose2 (id x) (mapRose2 id t) (mapOpt (mapRose2 id) o)
+                 │     │  expr:
+                 │     │  mapRose2 id (Rose2 x t o)
+                 │     └─ Get diff:
+                 │          cntr_expr: Rose2
+                 │               expr: mapRose2
+                 ├─ conv 2/11: def
+                 │  └─ def 'mapRose2
+                 │     ├─ Compare result: True
+                 │     ├─ DefAt mapRose2
+                 │     │  ├─ Try simplifyOptFunc n=0
+                 │     │  └─ Substitute def for function: mapRose2
+                 │     ├─ firstDiff result:
+                 │     │  cntr_expr:
+                 │     │  Bud
+                 │     │  expr:
+                 │     │  mapRose2 id Bud
+                 │     └─ Get diff:
+                 │          cntr_expr: Bud
+                 │               expr: mapRose2 id
+                 ├─ indPlan
+                 │  ├─ Induction plan on `r` with 2 branches, 1 hypotheses and 1 nested cases.
+                 │  └─ nested case on `o`
+                 │     └─ Nested case on `o` with 2 branches and 1 hypotheses.
+                 └─ indThm
+                    └─ !! Induction branch of nested case 1 used a hypothesis that is not available in it.
+proved: 0, failed: 6
