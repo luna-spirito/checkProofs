@@ -64,8 +64,8 @@ import Kernel
     , caseSplitLeaves, substVars
     , Ctx(..), plugCtx, mapCtxExprs, congrThm
     , Pf(..), kernelStep
-    , InductionPlan, Hyp, ipVar, ipBranchIhs, ipNested
-    , NestedCaseAny(..), NestedCase, ncCase, ncLhs, ncRhs, ncBranchIhs, npHyp
+    , InductionPlan, Hyp, hypLhs, ipVar, ipBranchIhs, ipOthers
+    , CaseProposal(..), IndCase, icCase, icBranchIhs, caseHyp
     , indPlan, indThm, pushHyps, popHyps
     )
 import qualified Kernel (transThm, madePostulate, casesThm)
@@ -293,11 +293,11 @@ withHypsC hyps act =
     zoomKernel popHyps
     return r
 
-indPlanK :: [NestedCaseAny] -> CoreExpr -> CoreExpr -> CoreExpr -> CheckerM (Maybe InductionPlan)
-indPlanK proposals ce lhs rhs = zoomKernel $ Kernel.indPlan proposals ce lhs rhs
+indPlanK :: CaseProposal -> [CaseProposal] -> CheckerM (Maybe InductionPlan)
+indPlanK main others = zoomKernel $ Kernel.indPlan main others
 
 indThmK :: InductionPlan -> [Theorem] -> [[Theorem]] -> CheckerM Theorem
-indThmK plan brs nested = zoomKernel $ Kernel.indThm plan brs nested
+indThmK plan brs others = zoomKernel $ Kernel.indThm plan brs others
 
 transThm :: Theorem -> Theorem -> CheckerM Theorem
 transThm tl tr = zoomKernel $ Kernel.transThm tl tr
@@ -751,7 +751,10 @@ analyzeCaseConvrs sp =
         throwError "Case split: every branch must contribute at least one conversion."
       js <- declJoins
       args <- currentDeclArgs
-      mplan <- indPlanK (nestedProposals branchss) ce (sp_lhs sp) (sp_rhs sp)
+      -- the nested case lines of the branches are unrolled into cases
+      -- the kernel proves together with this one
+      mplan <- indPlanK (CaseProposal ce (sp_lhs sp) (sp_rhs sp))
+                        (nestedProposals ce branchss)
       let usable = case mplan of
             Just plan
               | null js
@@ -760,14 +763,15 @@ analyzeCaseConvrs sp =
             _ -> Nothing
       thm <- case usable of
         Just plan -> do
-          -- every root branch works under its own hypotheses and the
-          -- nested goal of each of its nested cases
-          let ihss     = ipBranchIhs plan
-              nestedss = ipNested plan
+          -- every branch works under its own hypotheses, which include
+          -- the goal of each nested case of the plan
+          let ihss   = ipBranchIhs plan
+              others = ipOthers plan
           parts <- sequence
-            [ withHypsC (ihs ++ map npHyp ncs) (branchThm ncs steps)
-            | (ihs, ncs, steps) <- zip3 ihss nestedss branchss ]
-          indThmK plan (map fst parts) (concatMap snd parts)
+            [ withHypsC ihs (branchThm others steps)
+            | (ihs, steps) <- zip ihss branchss ]
+          let others_thmss = mapMaybe (`lookup` concatMap snd parts) [0 .. length others - 1]
+          indThmK plan (map fst parts) others_thmss
         Nothing -> do
           branch_thms <- mapM (fmap fst . branchThm []) branchss
           casesThm js ce (sp_lhs sp) (sp_rhs sp) branch_thms
@@ -781,22 +785,25 @@ analyzeCaseConvrs sp =
       return $ maybe [] (\d ->
         maybe [] (fst . stripLets . snd) (find ((== d) . fst) funcdefs)) m_decl
 
--- | The case lines of the direct branch chains of a split that split
--- on a variable: what the kernel may take as the nested cases of an
--- induction plan, one per case line.
-nestedProposals :: [[Conversion]] -> [NestedCaseAny]
-nestedProposals =
+-- | The case lines of the direct branch chains of the split @main@ that
+-- split on a field binder of its branches: the cases the kernel may
+-- prove together with the split, one per case line. The same case line
+-- met twice is proposed once.
+nestedProposals :: CoreExpr -> [[Conversion]] -> [CaseProposal]
+nestedProposals main =
   nubBy same . mapMaybe proposal . concat
   where
+    binders = case main of
+      Case _ _ _ alts -> concat [bs | Alt _ bs _ <- alts]
+      _               -> []
     proposal c
       | Just sp <- cn_split c
-      , Case (Var w) _ _ _ <- sp_case sp =
-          Just NestedCaseAny { na_var = w, na_case = sp_case sp
-                             , na_lhs = sp_lhs sp, na_rhs = sp_rhs sp }
+      , Case (Var w) _ _ _ <- sp_case sp
+      , w `elem` binders =
+          Just CaseProposal { ca_case = sp_case sp, ca_lhs = sp_lhs sp, ca_rhs = sp_rhs sp }
       | otherwise = Nothing
-    -- one case line, met twice: two case lines of the same shape have
-    -- their own pattern binders
-    same a b = sameCase (na_case a) (na_case b)
+    -- two case lines of the same shape have their own pattern binders
+    same a b = sameCase (ca_case a) (ca_case b)
 
 -- | Whether two case expressions are the same case line: same pattern
 -- binders, which are unique to a line.
@@ -806,47 +813,43 @@ sameCase a b = caseBinders a == caseBinders b
     caseBinders (Case _ _ _ alts) = concat [bs | Alt _ bs _ <- alts]
     caseBinders _                 = []
 
--- | The theorem of one branch chain of a case split, and the leaf
--- theorems of the nested cases @ncs@ the chain proves (a root branch
--- gets the nested cases of its plan; any other chain none), in the
--- order of @ncs@.
-branchThm :: [NestedCase] -> [Conversion] -> CheckerM (Theorem, [[Theorem]])
-branchThm ncs steps = do
-  parts <- mapM (stepThm ncs) steps
+-- | The theorem of one branch chain of a case split, and the branch
+-- theorems of the cases @others@ of the plan the chain proves (a branch
+-- of the split gets the cases of the plan; any other chain none), each
+-- with the index of its case in @others@.
+branchThm :: [IndCase] -> [Conversion] -> CheckerM (Theorem, [(Int, [Theorem])])
+branchThm others steps = do
+  parts <- mapM (stepThm others) steps
   thm   <- connected (map fst parts)
-  return (thm, mapMaybe (`lookup` concatMap snd parts) [0 .. length ncs - 1])
+  return (thm, concatMap snd parts)
 
 -- | One conversion of a branch chain: a nested case of the plan is
--- proved by that case (the goal is in scope in the root branch) and
--- returns its leaf theorems with the index of the case; any other
+-- proved by that case (its goal is in scope in the root branch) and
+-- returns its branch theorems with the index of the case; any other
 -- conversion is checked on its own.
-stepThm :: [NestedCase] -> Conversion -> CheckerM (Theorem, [(Int, [Theorem])])
-stepThm ncs c
+stepThm :: [IndCase] -> Conversion -> CheckerM (Theorem, [(Int, [Theorem])])
+stepThm others c
   | Just sp <- cn_split c
-  , Just (k, nc) <- find (\(_, nc) -> sameNested nc sp) (zip [0 ..] ncs) =
-      nestedThm k nc c sp
+  , Just (k, kase) <- find (\(_, kase) -> sameCase (icCase kase) (sp_case sp)) (zip [0 ..] others) =
+      nestedThm k kase c sp
   | otherwise = (\thm -> (thm, [])) <$> analyzeConversion c
-  where
-    -- the conversion is the nested case if it is the same case line and
-    -- connects the same lines
-    sameNested nc sp = sameCase (ncCase nc) (sp_case sp)
-                    && alphaEq (ncLhs nc) (sp_lhs sp) && alphaEq (ncRhs nc) (sp_rhs sp)
 
 -- | A nested case of an induction plan, as a split conversion of its
--- root branch: the step over the case line is made by the nested goal
--- at the case position, and the branches prove the goal for their
+-- root branch: the step over the case line is made by the goal of the
+-- case at the case position, and the branches prove the goal for their
 -- constructor under the hypotheses the kernel gives them.
-nestedThm :: Int -> NestedCase -> Conversion -> Split -> CheckerM (Theorem, [(Int, [Theorem])])
-nestedThm k nc c sp =
+nestedThm :: Int -> IndCase -> Conversion -> Split -> CheckerM (Theorem, [(Int, [Theorem])])
+nestedThm k kase c sp =
   asConversion "cases" $ do
-    let ihss = ncBranchIhs nc
+    let ihss = icBranchIhs kase
+        goal = caseHyp kase
     unless (length (sp_branches sp) == length ihss) $
       throwError "Internal error. Nested case with a wrong number of branches."
     parts <- sequence
       [ withHypsC ihs (branchThm [] steps)
       | (ihs, steps) <- zip ihss (sp_branches sp) ]
     step <- zoomKernel $
-      kernelStep (cn_lhs c) (HypAt (sp_ctx sp) (ncLhs nc) (npHyp nc)) (cn_rhs c)
+      kernelStep (cn_lhs c) (HypAt (sp_ctx sp) (hypLhs goal) goal) (cn_rhs c)
     return (step, [(k, map fst parts)])
 
 -- | Chain the theorems of a branch chain: each must start where the

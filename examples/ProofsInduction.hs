@@ -139,7 +139,7 @@ pairId p q =
 -- Nested recursion: the nested field `rs` gets its hypothesis from the
 -- `case` on it inside the branch, at the position of the field. The
 -- branches of that nested `case` prove the same goal for the nested
--- type by an induction of their own.
+-- type, in the same induction.
 data Rose a = Rose a [Rose a]
 
 mapRose :: (a -> b) -> Rose a -> Rose b

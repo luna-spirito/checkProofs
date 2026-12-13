@@ -15,7 +15,7 @@ libraries, never on the tactic layer. It provides:
   'kernelStep' (one validated rewrite step), 'kernelBeta' (conversion
   by the trusted normalizer), 'postThm' (a postulated axiom),
   'casesThm' (exhaustive case analysis), 'indThm' (structural
-  induction over such a case, nested cases included) and the compositors 'transThm', 'symThm'
+  induction over one or several such cases) and the compositors 'transThm', 'symThm'
   and 'congrThm'. A bug in the untrusted tactic layer ("CheckProofs")
   can only make a proof fail, never produce a false theorem.
 * trusted rule services built on GHC's own rewriting machinery:
@@ -53,11 +53,11 @@ module Kernel
   , InductionPlan
   , ipVar
   , ipBranchIhs
-  , ipNested
-  , NestedCaseAny(..)
-  , NestedCase
-  , ncCase, ncLhs, ncRhs, ncBranchIhs
-  , npHyp
+  , ipOthers
+  , CaseProposal(..)
+  , IndCase
+  , icCase, icBranchIhs
+  , caseHyp
   , Hyp
   , hypLhs
   , hypBinderName
@@ -150,9 +150,9 @@ instance Outputable PostlDef where
       )
 
 -- | A hypothesis of a theorem's context: an assumed equation. Today
--- they come only from a verified plan ('indPlan', and 'npHyp' for the
--- nested cases of one) — @lhs[v := b] = rhs[v := b]@ for a recursive
--- field binder @b@ of an induction case — so a tactic cannot forge one.
+-- they come only from a verified plan ('indPlan', and 'caseHyp' for
+-- the goal of one of its cases): @lhs[v := b] = rhs[v := b]@ for a
+-- field binder @b@ of a branch — so a tactic cannot forge one.
 data Hyp = Hyp {
   hyp_binder :: Id,
   hyp_lhs    :: CoreExpr,
@@ -184,76 +184,60 @@ unionCtx = foldr insertHyp
 unionsCtx :: [[Hyp]] -> [Hyp]
 unionsCtx = foldr unionCtx []
 
--- | A nested case as the checker finds one in a proof: inside a
--- branch of an induction case, a case line splitting on one of the
--- branch's own binders, with the lines around it at its position. The
--- kernel verifies the shape ('indPlan') before it becomes part of a
--- plan as a 'NestedCase'.
-data NestedCaseAny = NestedCaseAny {
-  na_var  :: Id,           -- ^ the branch binder the case splits on
-  na_case :: CoreExpr,     -- ^ the case expression
-  na_lhs  :: CoreExpr,     -- ^ the lines around the case, at its position
-  na_rhs  :: CoreExpr
+-- | A case as the checker proposes it for an induction: a case line
+-- splitting on a variable, with the lines around it at its position.
+-- The kernel verifies the shape ('indPlan') before it becomes part of
+-- a plan as an 'IndCase'.
+data CaseProposal = CaseProposal {
+  ca_case :: CoreExpr,     -- ^ the case expression
+  ca_lhs  :: CoreExpr,     -- ^ the lines around the case, at its position
+  ca_rhs  :: CoreExpr
 }
 
--- | A verified nested case of an induction plan, created only by
--- 'indPlan'. The root branch that owns the binder may assume the
--- nested goal @nc_lhs = nc_rhs@ ('npHyp'); in exchange every branch
--- of the nested case proves that equation for its constructor
--- application.
-data NestedCase = NestedCase {
-  nc_var      :: Id,
-  nc_case     :: CoreExpr,
-  nc_lhs      :: CoreExpr,
-  nc_rhs      :: CoreExpr,
-  nc_branches :: [[Hyp]]
+-- | A verified case of an induction plan, created only by 'indPlan':
+-- the split variable, the case tree, the goal lines and, per live
+-- branch, the hypotheses the branch may assume.
+data IndCase = IndCase {
+  ic_var      :: Id,
+  ic_case     :: CoreExpr,
+  ic_lhs      :: CoreExpr,
+  ic_rhs      :: CoreExpr,
+  ic_branches :: [[Hyp]]
 }
 
--- | A verified induction case: the split variable, the case tree, the
--- two local goal lines, per live branch the available induction
--- hypotheses and its nested cases. Created only by 'indPlan'.
+-- | A verified induction plan: cases proved by one induction. Created
+-- only by 'indPlan'. The conclusion is the goal of the main case.
 data InductionPlan = InductionPlan {
-  ip_var      :: Id,
-  ip_case     :: CoreExpr,
-  ip_lhs      :: CoreExpr,
-  ip_rhs      :: CoreExpr,
-  ip_branches :: [[Hyp]],
-  ip_nested   :: [[NestedCase]]
+  ip_main   :: IndCase,
+  ip_others :: [IndCase]
 }
 
--- | The variable the case splits on.
+-- | The variable the main case splits on.
 ipVar :: InductionPlan -> Id
-ipVar = ip_var
+ipVar = ic_var . ip_main
 
--- | The per-branch induction hypotheses, in the same order as
--- 'caseSplitLeaves' (and so as the branch conversions).
+-- | The per-branch induction hypotheses of the main case, in the same
+-- order as 'caseSplitLeaves' (and so as the branch conversions).
 ipBranchIhs :: InductionPlan -> [[Hyp]]
-ipBranchIhs = ip_branches
+ipBranchIhs = ic_branches . ip_main
 
--- | The nested cases of every root branch, in root branch order.
-ipNested :: InductionPlan -> [[NestedCase]]
-ipNested = ip_nested
+-- | The other cases of the plan, each proved together with the main
+-- one, in the order they were proposed.
+ipOthers :: InductionPlan -> [IndCase]
+ipOthers = ip_others
 
--- | The hypothesis a root branch gets from a nested case: the nested
--- goal for the branch's binder.
-npHyp :: NestedCase -> Hyp
-npHyp nc = Hyp { hyp_binder = nc_var nc, hyp_lhs = nc_lhs nc, hyp_rhs = nc_rhs nc }
+-- | The per-branch hypotheses of a case, in 'caseSplitLeaves' order.
+icBranchIhs :: IndCase -> [[Hyp]]
+icBranchIhs = ic_branches
 
--- | The per-branch hypotheses of a nested case, in 'caseSplitLeaves'
--- order: per branch binder, the nested goal for a field of the nested
--- case's own type and the root goal for a field of the root type.
-ncBranchIhs :: NestedCase -> [[Hyp]]
-ncBranchIhs = nc_branches
+-- | The case expression of a case.
+icCase :: IndCase -> CoreExpr
+icCase = ic_case
 
--- | The case expression of a nested case.
-ncCase :: NestedCase -> CoreExpr
-ncCase = nc_case
-
--- | The goal lines of a nested case, at the position of its case.
-ncLhs, ncRhs :: NestedCase -> CoreExpr
-ncLhs = nc_lhs
-ncRhs = nc_rhs
-
+-- | The goal of a case, as a hypothesis. It is the one a branch gets
+-- for a binder the case splits on.
+caseHyp :: IndCase -> Hyp
+caseHyp c = Hyp { hyp_binder = ic_var c, hyp_lhs = ic_lhs c, hyp_rhs = ic_rhs c }
 -- | The state the kernel runs in: function tables, the postulate
 -- registry, the GHC session, the debug log (most recent first; the
 -- caller splices it out), the stack of scopes opened by 'withScope'
@@ -1164,82 +1148,99 @@ casesThm js case_expr lhs rhs branch_thms =
              "\n  proved:   " ++ prettyExpr (thmLeft thm) ++ "\n       ==: " ++ prettyExpr (thmRight thm)
 
 ---- INDUCTION
--- | Build a verified induction plan for a case line, if the case has
--- the supported shape. The plan records, per live branch, the
--- hypotheses @lhs[v := b] = rhs[v := b]@ for the recursive field
--- binders @b@, and the nested cases: those of the @proposals@ that
--- split on a binder of a branch and have the supported shape too (a
--- proposal of any other shape is left out and gives no hypothesis).
--- Nothing is installed here: the checker scopes the hypotheses around
--- each branch.
+-- | Build a verified induction plan for a case, if the case has the
+-- supported shape, proving it together with every one of the @others@
+-- that has the supported shape too (one of any other shape is left
+-- out and gives no hypothesis). The cases are independent: nothing ties
+-- one to a field of another. The plan records, per case and per live
+-- branch, the hypotheses the branch may assume: for each field binder
+-- @b@ of the branch, the goal @lhs[v := b] = rhs[v := b]@ of every case
+-- of the plan whose split variable @v@ has the type of @b@. Nothing is
+-- installed here: the checker scopes the hypotheses around each
+-- branch.
 --
 -- The accepted shape is deliberately narrow: one @case@ on a free
 -- variable, every constructor explicitly (no default/literal
 -- alternatives), exactly one leaf per alternative (no nested pattern
--- matches), a plain @data@ type, and a recursive occurrence only as a
--- whole field @D args@ (a direct field: its binder gets a hypothesis)
--- or as one whole argument of another type constructor application in
--- a field (a nested field, e.g. @[D args]@: its binder gets a
--- hypothesis through a nested case only).
+-- matches), a plain @data@ type, and no recursive occurrence of that
+-- type in its fields but as a whole field @D args@ or as one whole
+-- argument of another type constructor application in a field (e.g.
+-- @[D args]@).
 --
--- A nested case follows the recursor of a nested data type such as
--- @data Rose a = Rose a [Rose a]@. The root goal @P@ is proved by
--- structural induction, so it may be assumed for every root-type
--- value inside the root value. The root branch may assume the nested
--- goal @Q w@ for its field @w@; in exchange, the branches of the
--- nested case prove @Q@ for every constructor application of the
--- nested type, by an induction of their own: from @P@ on the
--- root-type fields of the application and @Q@ on the fields of the
--- nested type.
-indPlan :: [NestedCaseAny] -> CoreExpr -> CoreExpr -> CoreExpr -> KernelM (Maybe InductionPlan)
-indPlan proposals case_expr lhs rhs =
+-- The cases are proved by one induction on the subterm relation: a
+-- branch may assume every goal for the fields of its constructor
+-- application and proves its own goal for it. The relation is
+-- well-founded, so every goal holds for every value. A nested data
+-- type such as @data Rose a = Rose a [Rose a]@ is covered by the case
+-- on the rose together with a case on a list of roses.
+indPlan :: CaseProposal -> [CaseProposal] -> KernelM (Maybe InductionPlan)
+indPlan main others =
   withScope "indPlan" $
-  case case_expr of
-    Case (Var v) _ _ alts -> do
-      let goalHasV = v `elemVarSet` exprFreeVars lhs
-                     || v `elemVarSet` exprFreeVars rhs
-      if not goalHasV
-        then disable "the split variable does not occur in the goal"
-        else case splitTyConApp_maybe (idType v) of
-          Nothing -> disable "the split variable is not of a data type"
-          Just (tc, _) -> case shapeError tc alts of
-            Just why -> disable why
-            Nothing
-              | not (positiveData tc) ->
-                  disable "the data type has a recursive occurrence that is neither a direct nor a nested field"
-              | otherwise -> do
-                  mleaves <- case caseSplitLeaves [] case_expr of
-                    Left e       -> disable ("case split: " ++ e)
-                    Right leaves -> return (Just leaves)
-                  case mleaves of
-                    Nothing -> return Nothing
-                    Just leaves
-                      | length leaves /= length alts ->
-                          disable "the case has nested pattern matches"
-                      | not (all (onlySplitVar v) leaves) ->
-                          disable "the case refines a nested pattern"
-                      | otherwise -> do
-                          let branch_ihs = map (branchFor v lhs rhs) alts
-                          branch_nested <- mapM (\alt -> catMaybes <$> mapM (nestedCase v alt) proposals) alts
-                          if all null branch_ihs && all null branch_nested
-                            then disable "the case has no direct recursive fields and no nested case"
-                            else do
-                              logMsg $ "Induction plan on `" ++ prettyString v ++
-                                "` with " ++ show (length alts) ++ " branches, " ++
-                                show (length (concat branch_ihs)) ++ " hypotheses and " ++
-                                show (length (concat branch_nested)) ++ " nested cases.\n"
-                              return $ Just InductionPlan
-                                { ip_var      = v
-                                , ip_case     = case_expr
-                                , ip_lhs      = lhs
-                                , ip_rhs      = rhs
-                                , ip_branches = branch_ihs
-                                , ip_nested   = branch_nested
-                                }
-    _ -> disable "the line is not a single case on a variable"
+    do
+      vmain <- verify "Induction" main
+      case vmain of
+        Nothing -> return Nothing
+        Just kase -> do
+          more <- catMaybes <$> mapM (verify "Additional case") others
+          let kases = kase : more
+              withIhs k = k { ic_branches = map (branchFor kases) (caseAlts (ic_case k)) }
+              main' = withIhs kase
+              more' = map withIhs more
+          if all null (ic_branches main') && all (all null . ic_branches) more'
+            then do
+              logMsg $ "Induction not available: no branch gets a hypothesis. " ++
+                        "A field binder gets the goal of a case on a variable of its type.\n"
+              return Nothing
+            else do
+              logMsg $ "Induction plan on " ++ describe main' ++ more_cases more' ++ ".\n"
+              return $ Just InductionPlan { ip_main = main', ip_others = more' }
   where
-    disable why = do
-      logMsg $ "Induction not available: " ++ why ++ ".\n"
+    describe IndCase{ ic_var = v, ic_branches = bss } =
+      "`" ++ prettyString v ++ "` (" ++ counted (length bss) "branch" "branches" ++
+      ", " ++ counted (length (concat bss)) "hypothesis" "hypotheses" ++ ")"
+    counted n one many = show n ++ " " ++ (if n == 1 then one else many)
+    more_cases []  = ""
+    more_cases [k] = " and 1 more case: " ++ describe k
+    more_cases ks  = " and " ++ show (length ks) ++ " more cases: " ++ intercalate ", " (map describe ks)
+
+    -- the case as an induction case, if it has the supported shape;
+    -- @what@ names the attempt in the log
+    verify what CaseProposal{ ca_case = case_expr, ca_lhs = lhs, ca_rhs = rhs } =
+      case case_expr of
+        Case (Var v) _ _ alts -> do
+          let goalHasV = v `elemVarSet` exprFreeVars lhs
+                      || v `elemVarSet` exprFreeVars rhs
+          if not goalHasV
+            then unavailable what "the split variable does not occur in the goal"
+            else case splitTyConApp_maybe (idType v) of
+              Nothing -> unavailable what "the split variable is not of a data type"
+              Just (tc, _) -> case shapeError tc alts of
+                Just why -> unavailable what why
+                Nothing
+                  | not (positiveData tc) ->
+                      unavailable what "the data type has a recursive occurrence that is neither a field nor a whole argument of one"
+                  | otherwise -> do
+                      mleaves <- case caseSplitLeaves [] case_expr of
+                        Left e       -> unavailable what ("case split: " ++ e)
+                        Right leaves -> return (Just leaves)
+                      case mleaves of
+                        Nothing -> return Nothing
+                        Just leaves
+                          | length leaves /= length alts ->
+                              unavailable what "the case has nested pattern matches"
+                          | not (all (onlySplitVar v) leaves) ->
+                              unavailable what "the case refines a nested pattern"
+                          | otherwise -> return $ Just IndCase
+                              { ic_var      = v
+                              , ic_case     = case_expr
+                              , ic_lhs      = lhs
+                              , ic_rhs      = rhs
+                              , ic_branches = []
+                              }
+        _ -> unavailable what "the line is not a single case on a variable"
+
+    unavailable what why = do
+      logMsg $ what ++ " not available: " ++ why ++ ".\n"
       return Nothing
 
     -- the first condition of the supported shape that a case on a
@@ -1280,62 +1281,19 @@ indPlan proposals case_expr lhs rhs =
       in length cons == length allCons
          && all (\c -> length (filter (== c) cons) == 1) allCons
 
-    -- per branch binder of the root case, the root goal for the binder
-    branchFor v l r (Alt _ bs _) = concat [ goal b v l r | b <- bs ]
+    caseAlts (Case _ _ _ alts) = alts
+    caseAlts _                 = []
 
-    -- a proposed nested case on one of the alternative's binders, if
-    -- it has the supported shape
-    nestedCase v (Alt _ bs _) (NestedCaseAny w ncase nlhs nrhs)
-      | w `notElem` bs = return Nothing
-      | otherwise = withScope ("nested case on `" ++ prettyString w ++ "`") $
-          case ncase of
-            Case (Var w') _ _ nalts | w' == w ->
-              case splitTyConApp_maybe (idType w) of
-                Nothing -> unused "the split variable is not of a data type"
-                Just (tc, _) -> case shapeError tc nalts of
-                  Just why -> unused why
-                  Nothing -> do
-                    mleaves <- case caseSplitLeaves [] ncase of
-                      Left e       -> unused ("case split: " ++ e)
-                      Right leaves -> return (Just leaves)
-                    case mleaves of
-                      Nothing -> return Nothing
-                      Just leaves
-                        | length leaves /= length nalts ->
-                            unused "the case has nested pattern matches"
-                        | not (all (onlySplitVar w) leaves) ->
-                            unused "the case refines a nested pattern"
-                        | otherwise ->
-                            let branch_ihs = map (nestedBranchFor v w nlhs nrhs) nalts
-                            in do
-                              logMsg $ "Nested case on `" ++ prettyString w ++
-                                "` with " ++ show (length nalts) ++ " branches and " ++
-                                show (length (concat branch_ihs)) ++ " hypotheses.\n"
-                              return $ Just NestedCase
-                                { nc_var      = w
-                                , nc_case     = ncase
-                                , nc_lhs      = nlhs
-                                , nc_rhs      = nrhs
-                                , nc_branches = branch_ihs }
-            _ -> unused "the case is not a single case on the binder of its branch"
-      where
-        unused why = do
-          logMsg $ "Nested case not available: " ++ why ++ ".\n"
-          return Nothing
+    -- per field binder of a branch, the goal of every case of the plan
+    -- whose split variable has the binder's type
+    branchFor kases (Alt _ bs _) = concat [ goal b k | b <- bs, k <- kases ]
 
-    -- per branch binder @b@ of a nested case on @w@: the nested goal
-    -- for @b@ if @b@ has the nested type, the root goal for @b@ if it
-    -- has the root type
-    nestedBranchFor v w nlhs nrhs (Alt _ bs _) =
-      concat [ goal b w nlhs nrhs ++ goal b v lhs rhs | b <- bs ]
-
-    -- the goal @l = r@ for the binder @b@, if @b@ has the type of the
-    -- goal's variable @u@
-    goal b u l r
-      | eqType (idType b) (idType u) =
+    -- the goal @l = r@ of the case on @u@, for the binder @b@
+    goal b k
+      | eqType (idType b) (idType (ic_var k)) =
           [ Hyp { hyp_binder = b
-                , hyp_lhs    = substVars [(u, Var b)] l
-                , hyp_rhs    = substVars [(u, Var b)] r } ]
+                , hyp_lhs    = substVars [(ic_var k, Var b)] (ic_lhs k)
+                , hyp_rhs    = substVars [(ic_var k, Var b)] (ic_rhs k) } ]
       | otherwise = []
 
     positiveData tc =
@@ -1347,9 +1305,9 @@ indPlan proposals case_expr lhs rhs =
     viewTy ty = maybe ty id (coreView ty)
 
     -- A recursive occurrence is allowed only as a whole: the field
-    -- type @D args@ itself (a direct field), or one whole argument of
-    -- another type constructor application, e.g. @[D args]@ (a nested
-    -- field). Any other occurrence of @D@ in a field is rejected.
+    -- type @D args@ itself, or one whole argument of another type
+    -- constructor application, e.g. @[D args]@. Any other occurrence of
+    -- @D@ in a field is rejected.
     positiveField tc ty =
       case viewTy ty of
         TyConApp tc' tys
@@ -1374,22 +1332,19 @@ indPlan proposals case_expr lhs rhs =
         CoercionTy _           -> False
         LitTy _                -> False
 
--- | Discharge the hypotheses of one verified case, nested cases
--- included. The branch theorems must prove the substituted goal lines
--- (checked by 'casesThm'), and the context of each branch must consist
--- of the hypotheses it is given plus the hypotheses already in scope
--- from enclosing inductions. A root branch is given its own
--- hypotheses and the nested goal of each of its nested cases; the
--- branches of a nested case, which prove those goals, are given the
--- hypotheses for their own fields only. The conclusion keeps the
--- enclosing hypotheses and drops only this plan's.
+-- | Discharge the hypotheses of a verified induction plan. Every branch
+-- theorem must prove the substituted goal lines of its case (checked by
+-- 'casesThm'), and the context of each branch must consist of its own
+-- hypotheses plus the hypotheses already in scope from enclosing
+-- inductions. The conclusion is the goal of the main case: it keeps the
+-- enclosing hypotheses and drops the plan's own.
 indThm :: InductionPlan -> [Theorem] -> [[Theorem]] -> KernelM Theorem
-indThm plan branch_thms nested_thmss =
+indThm plan branch_thms others_thmss =
   withScope "indThm" $
     do
-      let branches = ip_branches plan
-          nested   = concat (ip_nested plan)
-          own      = concat branches ++ concat (concatMap nc_branches nested) ++ map npHyp nested
+      let main  = ip_main plan
+          others = ip_others plan
+          own    = concat (ic_branches main) ++ concat (concatMap ic_branches others)
       in_scope <- currentHyps
       let outer = filter (\h -> not (any (sameHyp h) own)) in_scope
           available ihs h = any (sameHyp h) ihs || any (sameHyp h) outer
@@ -1399,26 +1354,24 @@ indThm plan branch_thms nested_thmss =
                  throwError $
                    "Induction " ++ what ++ " used a hypothesis that is not available in it." ++
                    concat ["\n  " ++ prettyExpr (hyp_lhs h) ++ " = " ++ prettyExpr (hyp_rhs h) | h <- stray] ++ "\n"
-      when (length branch_thms /= length branches) $
+          -- the branches of case @k@ of the plan: checked, and glued
+          -- into the theorem of the case's goal
+          checkCase :: Int -> IndCase -> [Theorem] -> KernelM Theorem
+          checkCase k kase thms = do
+            when (length thms /= length (ic_branches kase)) $
+              throwError $
+                "Induction: case " ++ show k ++ " has " ++ show (length (ic_branches kase)) ++
+                " branches, but " ++ show (length thms) ++ " branch proofs were given."
+            forM_ (zip [1 :: Int ..] (zip (ic_branches kase) thms)) $ \(i, (ihs, thm)) ->
+              checkCtx ("branch " ++ show i ++ " of case " ++ show k) ihs thm
+            casesThm [] (ic_case kase) (ic_lhs kase) (ic_rhs kase) thms
+      when (length others_thmss /= length others) $
         throwError $
-          "Induction: the plan has " ++ show (length branches) ++
-          " branches, but " ++ show (length branch_thms) ++ " branch proofs were given."
-      when (length nested_thmss /= length nested) $
-        throwError $
-          "Induction: the plan has " ++ show (length nested) ++
-          " nested cases, but " ++ show (length nested_thmss) ++ " nested proofs were given."
-      forM_ (zip3 [1 :: Int ..] nested nested_thmss) $ \(k, nc, thms) -> do
-        when (length thms /= length (nc_branches nc)) $
-          throwError $
-            "Induction: nested case " ++ show k ++ " has " ++ show (length (nc_branches nc)) ++
-            " branches, but " ++ show (length thms) ++ " branch proofs were given."
-        forM_ (zip (nc_branches nc) thms) $ \(ihs, thm) ->
-          checkCtx ("branch of nested case " ++ show k) ihs thm
-        _ <- casesThm [] (nc_case nc) (nc_lhs nc) (nc_rhs nc) thms
-        return ()
-      forM_ (zip3 [1 :: Int ..] branches branch_thms) $ \(i, ihs, thm) ->
-        checkCtx ("branch " ++ show i) (ihs ++ map npHyp (ip_nested plan !! (i - 1))) thm
-      thm <- casesThm [] (ip_case plan) (ip_lhs plan) (ip_rhs plan) branch_thms
+          "Induction: the plan has " ++ show (length others) ++
+          " other cases, but " ++ show (length others_thmss) ++ " case proofs were given."
+      sequence_ [ checkCase k kase thms
+                | (k, (kase, thms)) <- zip [2 :: Int ..] (zip others others_thmss) ]
+      thm <- checkCase 1 main branch_thms
       return thm { thmCtx = filter (\h -> not (any (sameHyp h) own)) (thmCtx thm) }
 
 -- | Guard for 'RuleAt': the fired rule must come from the registry.

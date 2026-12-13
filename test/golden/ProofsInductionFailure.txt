@@ -54,7 +54,7 @@ recAfterCase m :: Maybe a -> Maybe a
                  │  ├─ Try simplifyOptFunc n=0
                  │  └─ Try simplifyOptFunc n=0
                  └─ indPlan
-                    └─ Induction not available: the case has no direct recursive fields and no nested case.
+                    └─ Induction not available: no branch gets a hypothesis. A field binder gets the goal of a case on a variable of its type.
 nestedPattern a :: [a] -> [a]
     map id a
     ==> a
@@ -164,7 +164,7 @@ roseIdNoNestedCase r :: Rose a -> Rose a
                  │          cntr_expr: Rose
                  │               expr: mapRose
                  └─ indPlan
-                    └─ Induction not available: the case has no direct recursive fields and no nested case.
+                    └─ Induction not available: no branch gets a hypothesis. A field binder gets the goal of a case on a variable of its type.
 roseWrongMotive r :: Rose a -> Rose a
     mapRose id r
     ==> r
@@ -218,16 +218,14 @@ roseWrongMotive r :: Rose a -> Rose a
                  │          cntr_expr: Rose
                  │               expr: mapRose
                  ├─ indPlan
-                 │  ├─ Induction plan on `r` with 1 branches, 0 hypotheses and 1 nested cases.
-                 │  └─ nested case on `rs`
-                 │     └─ Nested case on `rs` with 2 branches and 2 hypotheses.
+                 │  └─ Induction plan on `r` (1 branch, 1 hypothesis) and 1 more case: `rs` (2 branches, 2 hypotheses).
                  └─ indThm
                     └─ !! Case-split branch proves other endpoints.
 rose2Steal r :: Rose2 a -> Rose2 a
     mapRose2 id r
     ==> r
     error: conversion 1/11 of 'rose2Steal' (cases) failed:
-           Induction branch of nested case 1 used a hypothesis that is not available in it.
+           Induction branch 2 of case 2 used a hypothesis that is not available in it.
              mapRose2 id t = t
 
            └─ decl rose2Steal (1 conversions)
@@ -356,9 +354,7 @@ rose2Steal r :: Rose2 a -> Rose2 a
                  │          cntr_expr: Bud
                  │               expr: mapRose2 id
                  ├─ indPlan
-                 │  ├─ Induction plan on `r` with 2 branches, 1 hypotheses and 1 nested cases.
-                 │  └─ nested case on `o`
-                 │     └─ Nested case on `o` with 2 branches and 1 hypotheses.
+                 │  └─ Induction plan on `r` (2 branches, 2 hypotheses) and 1 more case: `o` (2 branches, 1 hypothesis).
                  └─ indThm
-                    └─ !! Induction branch of nested case 1 used a hypothesis that is not available in it.
+                    └─ !! Induction branch 2 of case 2 used a hypothesis that is not available in it.
 proved: 0, failed: 6
