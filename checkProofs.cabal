@@ -68,6 +68,16 @@ library
         ProofBase
         CheckProofs
 
+    other-modules:
+        CorePretty
+        Kernel.Types
+        Kernel.Syntax
+        Kernel.Core
+        Kernel.Rules
+        Kernel.Step
+        Kernel.Cases
+        Kernel.Laws
+
     -- Other library packages from which modules are imported.
     build-depends:
         ghc        ^>=9.12.2,
