@@ -146,6 +146,17 @@ data DeclReport = DeclReport
     -- defined by pattern matching may have one chain per clause.
     dr_forms :: [(CoreExpr, CoreExpr)],
 
+    -- | The title of the entry in place of the compiler-generated
+    -- @name arguments :: type@: for a method proving a law of a class
+    -- instance, the law with the instance it proves it for, e.g.
+    -- @functorId xs [FunctorL Maybe] :: Maybe a -> Maybe a@. 'Nothing'
+    -- for an ordinary declaration.
+    dr_owner :: Maybe String,
+
+    -- | The entry states a law of a type class: assumed there and to
+    -- be proved by every instance of the class, not itself a proof.
+    dr_law   :: Bool,
+
     -- | Failure reason, when the proof failed.
     dr_error :: Maybe String
     }

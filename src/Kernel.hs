@@ -23,6 +23,12 @@ libraries, never on the tactic layer. It provides:
   @lookupRule@, normalization via @simpleOptExpr@
 * the postulate registry: every successfully proved declaration
   becomes a rewrite rule for later @Prop@ steps
+* the law registry: a law stated by a class method is an axiom about
+  the class dictionary ('madeLaw') that every instance has to prove
+  ('dischargeLaw'; 'undischargedLaws' lists what is still open). A
+  rule keeps the laws its proof used as its conditions ('fireRule'):
+  used at a dictionary variable, a law is a hypothesis of the theorem;
+  used at the dictionary of an instance, it must be proved for it
 
 Site selection (where to rewrite) lives in "CheckProofs" and is
 untrusted: 'kernelStep' verifies that the proposed site decomposes the
@@ -44,6 +50,7 @@ module Kernel
     -- * Kernel API: the only theorem constructors
   , kernelStep
   , kernelBeta
+  , kernelEvidence
   , postThm
   , transThm
   , symThm
@@ -84,7 +91,21 @@ module Kernel
   , getStrById
   , PostlDef
   , pstl_id
+  , pstl_fid
   , FuncDef
+    -- * Laws of type classes
+  , LawDef
+  , lawId
+  , lawClass
+  , lawPstl
+  , lawRules
+  , dictClassArgs
+  , defaultMethodOf
+  , madeLaw
+  , lawGoal
+  , lawOwnBinds
+  , dischargeLaw
+  , undischargedLaws
   ) where
 
 import GHC.Core
@@ -93,15 +114,17 @@ import GHC.Core.Map.Type (DeBruijn(..), deBruijnize, extendCME, extendCMEs
                          , eqDeBruijnType, eqDeBruijnVar)
 import GHC.Core.TyCo.Rep (Type(..), scaledThing)
 import GHC.Core.TyCo.Compare (eqType)
+import GHC.Core.TyCo.Subst (substTy)
+import GHC.Core.Class ( Class, classMethods, classTyVars )
 import GHC.Core.Predicate ( isDictTy )
 import GHC.Plugins hiding (getModule, appPrec)
 
-import Control.Monad.State.Lazy ( StateT, gets, modify )
+import Control.Monad.State.Lazy ( StateT, gets, modify, get )
 import Control.Applicative ( (<|>) )
-import Control.Monad ( when, unless, forM_ )
+import Control.Monad ( when, unless, forM_, guard, forM )
 import Control.Monad.Except ( ExceptT, MonadError(..) )
-import Data.List ( find, intercalate, unsnoc )
-import Data.Maybe ( catMaybes, isJust )
+import Data.List ( find, intercalate, unsnoc, elemIndex, nubBy, partition )
+import Data.Maybe ( catMaybes, isJust, fromJust )
 
 import Log ( LogNode(..) )
 import Data.Generics.Uniplate.Data (universe)
@@ -121,8 +144,8 @@ import GHC.Core.SimpleOpt ( defaultSimpleOpts, simpleOptExpr )
 type FuncDef = (Id, CoreExpr)
 
 -- | A postulate ready to fire as a rewrite rule. Abstract outside the
--- kernel: only 'madePostulate' creates these, so a forged rule cannot
--- reach 'kernelStep'.
+-- kernel: only 'madePostulate' and 'madeLaw' create these, so a forged
+-- rule cannot reach 'kernelStep'.
 data PostlDef = PostlDef {
   -- | Identifier of the postulate.
   pstl_id     :: Id,
@@ -137,7 +160,13 @@ data PostlDef = PostlDef {
   -- | The sides the rule rewrites, kept so the kernel can
   -- re-abstract them ('funextClosedPstl').
   pstl_lhs    :: CoreExpr,
-  pstl_rhs    :: CoreExpr
+  pstl_rhs    :: CoreExpr,
+
+  -- | The laws the proof of the rule used at a dictionary variable of
+  -- its own, with that binder: the rule holds for a dictionary only
+  -- where these laws do ('fireRule'). A law's own rule is conditional
+  -- on itself at the dictionary of its statement.
+  pstl_conds  :: [(Id, Id)]
 }
 
 instance Outputable PostlDef where
@@ -149,14 +178,70 @@ instance Outputable PostlDef where
         $$ text "rule:" <+> ppr (pstl_rule p)
       )
 
--- | A hypothesis of a theorem's context: an assumed equation. Today
--- they come only from a verified plan ('indPlan', and 'caseHyp' for
--- the goal of one of its cases): @lhs[v := b] = rhs[v := b]@ for a
--- field binder @b@ of a branch — so a tactic cannot forge one.
+-- | A law of a type class: the equation a class method states as its
+-- default definition, e.g.
+--
+-- > class Functor f => FunctorL f where
+-- >   fmapId :: f a -> f a
+-- >   fmapId xs = fmap id xs === xs
+--
+-- Nothing proves the statement at the class: it is an axiom about the
+-- class dictionary, and what makes it true is that every instance of
+-- the class in the program defines the method with a proof of the
+-- statement for that instance ('dischargeLaw'; 'undischargedLaws'
+-- tells when one does not). Abstract outside the kernel: only
+-- 'madeLaw' creates these.
+data LawDef = LawDef {
+  -- | The class method the law is attached to.
+  law_method :: Id,
+
+  -- | The class whose instances must prove the law.
+  law_class  :: Class,
+
+  -- | The binders of the statement, in order: the class type
+  -- variables, the class dictionary, then the method's own.
+  law_binds  :: [CoreBndr],
+
+  -- | The class dictionary binder of the statement.
+  law_dict   :: Id,
+
+  -- | The statement.
+  law_lhs    :: CoreExpr,
+  law_rhs    :: CoreExpr,
+
+  -- | The statement as a registered rule.
+  law_pstl   :: PostlDef
+}
+
+-- | The class method a law is attached to; also the name it is used
+-- by (@T.law 'fmapId@).
+lawId :: LawDef -> Id
+lawId = law_method
+
+-- | The class whose instances prove the law.
+lawClass :: LawDef -> Class
+lawClass = law_class
+
+-- | The statement as a registered rule: the law fires where a
+-- dictionary of its class is in scope.
+lawPstl :: LawDef -> PostlDef
+lawPstl = law_pstl
+
+-- | A hypothesis of a theorem's context: an assumed equation, of one
+-- of two kinds. An induction hypothesis comes only from a verified
+-- plan ('indPlan', and 'caseHyp' for the goal of one of its cases):
+-- @lhs[v := b] = rhs[v := b]@ for a field binder @b@ of a branch. A
+-- law ('hyp_law') comes from a rule fired at a dictionary variable
+-- ('fireRule'): the law, stated for that variable @b@. A tactic can
+-- forge neither: the constructor is not exported.
 data Hyp = Hyp {
   hyp_binder :: Id,
   hyp_lhs    :: CoreExpr,
-  hyp_rhs    :: CoreExpr
+  hyp_rhs    :: CoreExpr,
+
+  -- | The method stating the assumed law; 'Nothing' for an induction
+  -- hypothesis.
+  hyp_law    :: Maybe Id
 }
 
 -- | The hypothesis left-hand side, for tactics selecting a site.
@@ -237,19 +322,29 @@ icCase = ic_case
 -- | The goal of a case, as a hypothesis. It is the one a branch gets
 -- for a binder the case splits on.
 caseHyp :: IndCase -> Hyp
-caseHyp c = Hyp { hyp_binder = ic_var c, hyp_lhs = ic_lhs c, hyp_rhs = ic_rhs c }
+caseHyp c = Hyp { hyp_binder = ic_var c, hyp_lhs = ic_lhs c, hyp_rhs = ic_rhs c
+                , hyp_law = Nothing }
 -- | The state the kernel runs in: function tables, the postulate
--- registry, the GHC session, the debug log (most recent first; the
--- caller splices it out), the stack of scopes opened by 'withScope'
--- and the stack of hypothesis frames.
+-- registry, the law registry, the GHC session, the debug log (most
+-- recent first; the caller splices it out), the stack of scopes opened
+-- by 'withScope' and the stack of hypothesis frames.
 data KernelST = KernelST {
-  st_funcdefs  :: [FuncDef],
-  st_base_defs :: [FuncDef],
-  st_postldefs :: [PostlDef],
-  st_hscenv    :: HscEnv,
-  ks_log       :: [LogNode],
-  ks_frames    :: [(String, [LogNode])],
-  st_hyps      :: [[Hyp]]
+  st_funcdefs    :: [FuncDef],
+  st_base_defs   :: [FuncDef],
+  st_postldefs   :: [PostlDef],
+
+  -- | The laws of the program's classes, most recent first.
+  st_laws        :: [LawDef],
+
+  -- | The instances that proved a law: the dictionary of the
+  -- instance, the method of the law and the declaration that proved
+  -- it, most recent first.
+  st_lawinsts    :: [(Id, Id, Id)],
+
+  st_hscenv      :: HscEnv,
+  ks_log         :: [LogNode],
+  ks_frames      :: [(String, [LogNode])],
+  st_hyps        :: [[Hyp]]
 }
 
 -- | Kernel monad: errors, kernel state, IO for the GHC engines.
@@ -299,6 +394,17 @@ popHyps = do
 -- names (the report style).
 prettyString :: (Outputable a) => a -> String
 prettyString = showSDocUnsafe . withPprStyle defaultUserStyle . ppr
+
+-- | 'prettyString' on one line, however long: for the log, where
+-- line-wrapped code inside the tree is unreadable.
+prettyRaw :: (Outputable a) => a -> String
+prettyRaw =
+  renderWithContext (defaultSDocContext { sdocLineLength = 1000000 })
+    . withPprStyle defaultUserStyle . ppr
+
+-- | Are these the same identifier?
+sameId :: Id -> Id -> Bool
+sameId a b = getUnique a == getUnique b
 
 -- | Occurrence name qualified by its defining module when it has one;
 -- distinguishes same-named class methods of different modules.
@@ -675,10 +781,11 @@ data Pf
   | EtaAt Ctx CoreExpr
     -- ^ @plugCtx ctx site@ equals the eta-contraction of @site@
   | ExtRuleAt Ctx CoreExpr PostlDef
-    -- ^ @plugCtx ctx site@ equals the /funext closure/ of the
-    -- registered rule fired at @site@: from a pointwise rule
-    -- @L v1 .. vn = R v1 .. vn@ the kernel derives @F = G@ between
-    -- the eta-collapsed sides and rewrites @F@ to @G@ at @site@
+    -- ^ @plugCtx ctx site@ equals the registered rule fired at @site@
+    -- /as a function equation/ ('extRewrite'): from a pointwise rule
+    -- @L v1 .. vn = R v1 .. vn@, either the /funext closure/ @F = G@
+    -- between the eta-collapsed sides, or the rule itself under an eta
+    -- expansion of a site it does not apply to as it stands
   | HypAt Ctx CoreExpr Hyp
     -- ^ @plugCtx ctx site@ equals the in-scope hypothesis
     -- @site = rhs@ fired at @site@. The resulting theorem carries the
@@ -692,8 +799,8 @@ data Pf
 -- the checks when it builds one. The theorem carries no proof term to
 -- inspect or reconstruct. The context is empty for everything but
 -- proofs made inside an induction branch: 'indThm' discharges a
--- branch's own hypotheses, and 'madePostulate' accepts only theorems
--- with an empty context.
+-- branch's own hypotheses, and 'madePostulate', 'madeLaw' and
+-- 'dischargeLaw' accept only theorems with an empty context.
 data Theorem = Theorem
   { thmLeft  :: CoreExpr
   , thmRight :: CoreExpr
@@ -732,18 +839,17 @@ kernelStep src proposed target =
         withScope ("RuleAt " ++ prettyString (pstl_id pstl)) $
         do
           checkRegistered pstl
-          lookup_expr <- substRule [pstl] site
+          (lookup_expr, hyps) <- fireRule pstl site
           simpl_expr <- simplifyOptFunc (plugCtx ctx lookup_expr)
-          return (plugCtx ctx site, simpl_expr, [])
+          return (plugCtx ctx site, simpl_expr, hyps)
 
       ExtRuleAt ctx site pstl ->
         withScope ("ExtRuleAt " ++ prettyString (pstl_id pstl)) $
-        do
-          checkRegistered pstl
-          ext_pstl    <- funextClosedPstl pstl
-          lookup_expr <- substRule [ext_pstl] site
-          simpl_expr  <- simplifyOptFunc (plugCtx ctx lookup_expr)
-          return (plugCtx ctx site, simpl_expr, [])
+          do
+            checkRegistered pstl
+            (lookup_expr, hyps) <- extRewrite pstl site
+            simpl_expr  <- simplifyOptFunc (plugCtx ctx lookup_expr)
+            return (plugCtx ctx site, simpl_expr, hyps)
 
       InstAt ctx site ->
         withScope ("InstAt " ++ headFunc site) $
@@ -894,6 +1000,25 @@ kernelBeta ctl e =
     n_e   <- simplifyOptFunc e
     cmpCnvrs n_ctl n_e
     return Theorem { thmLeft = ctl, thmRight = e, thmCtx = [] }
+
+-- | Prove two whole lines convertible by the trusted normalizer, up to
+-- the resolution of dictionary evidence ('resolveEvidence'): the law of
+-- an instance is stated with the class operations of the instance's
+-- dictionary, the instance's own proof names its components. The
+-- theorem is about the lines as given. The resolved forms go to the
+-- log when they differ: without their dictionaries the two lines read
+-- the same, which is why they were compared this way.
+kernelEvidence :: CoreExpr -> CoreExpr -> KernelM Theorem
+kernelEvidence ctl e =
+  withScope "kernelEvidence" $
+    do
+      n_ctl <- resolveEvidence ctl
+      n_e   <- resolveEvidence e
+      unless (alphaEq n_ctl n_e) $ logMsg $
+        "After the resolution of the evidence (dictionaries shown):\n" ++
+        "  " ++ prettyRaw n_ctl ++ "\n  ==?==\n  " ++ prettyRaw n_e ++ "\n"
+      cmpCnvrs n_ctl n_e
+      return Theorem { thmLeft = ctl, thmRight = e, thmCtx = [] }
 
 -- | A postulated equation: assumed, not derived.
 postThm :: CoreExpr -> CoreExpr -> Theorem
@@ -1293,7 +1418,8 @@ indPlan main others =
       | eqType (idType b) (idType (ic_var k)) =
           [ Hyp { hyp_binder = b
                 , hyp_lhs    = substVars [(ic_var k, Var b)] (ic_lhs k)
-                , hyp_rhs    = substVars [(ic_var k, Var b)] (ic_rhs k) } ]
+                , hyp_rhs    = substVars [(ic_var k, Var b)] (ic_rhs k)
+                , hyp_law    = Nothing } ]
       | otherwise = []
 
     positiveData tc =
@@ -1347,7 +1473,7 @@ indThm plan branch_thms others_thmss =
           own    = concat (ic_branches main) ++ concat (concatMap ic_branches others)
       in_scope <- currentHyps
       let outer = filter (\h -> not (any (sameHyp h) own)) in_scope
-          available ihs h = any (sameHyp h) ihs || any (sameHyp h) outer
+          available ihs h = isJust (hyp_law h) || any (sameHyp h) ihs || any (sameHyp h) outer
           checkCtx what ihs thm =
             let stray = filter (not . available ihs) (thmCtx thm)
             in unless (null stray) $
@@ -1374,11 +1500,14 @@ indThm plan branch_thms others_thmss =
       thm <- checkCase 1 main branch_thms
       return thm { thmCtx = filter (\h -> not (any (sameHyp h) own)) (thmCtx thm) }
 
--- | Guard for 'RuleAt': the fired rule must come from the registry.
+-- | Guard for 'RuleAt': the fired rule must come from the registry of
+-- proved declarations or of laws.
 checkRegistered :: PostlDef -> KernelM ()
 checkRegistered pstl = do
   postl_defs <- gets st_postldefs
-  case any (\p -> pstl_id p == pstl_id pstl) postl_defs of
+  laws       <- gets st_laws
+  let registered = map pstl_id postl_defs ++ map (pstl_id . law_pstl) laws
+  case any (== pstl_id pstl) registered of
     True  -> return ()
     False -> throwError $
       "Internal error. Firing a rule that is not in the registry: " ++ prettyString (pstl_id pstl)
@@ -1484,6 +1613,121 @@ simplifyOptFunc expr = go 0 expr
       (Var v, _) -> isJust (isDataConId_maybe v)
       _          -> False
 
+-- | The type a function type returns, under its arguments.
+resultType :: Type -> Type
+resultType ty = case splitFunTy_maybe ty of
+  Just (_, _, _, res) -> resultType res
+  Nothing             -> ty
+
+-- | Does a definition produce dictionary evidence? An instance
+-- dictionary (@$f…@), a class operation or superclass selector
+-- (@$p1…@), or a function returning a dictionary (the compiler's
+-- helpers, @$c…@). A plain dictionary variable does not: it is
+-- evidence, not a definition of it.
+producesEvidence :: Id -> Bool
+producesEvidence v =
+  isDFunId v || isClassOpId v
+  || case splitFunTy_maybe (dropForAlls (idType v)) of
+       Just _  -> isDictTy (resultType (dropForAlls (idType v)))
+       Nothing -> False
+
+-- | Every variable the expression mentions on its term level. GHC's own
+-- free-variable functions leave out global definitions that have an
+-- unfolding, class operations among them, which are evidence to
+-- resolve here.
+exprVars :: CoreExpr -> [Id]
+exprVars e = [ v | Var v <- universe e ]
+
+-- | Resolve the dictionary evidence of an expression: every occurrence
+-- of a definition that produces evidence ('producesEvidence') is
+-- replaced by its body, the result is simplified, and the round is
+-- repeated while it brought something new. Two spellings of the same
+-- evidence then reach the same expression: what a class operation
+-- selects from an instance dictionary, and the instance's own component
+-- it was built from. Only definitions are unfolded, so an expression
+-- is convertible to its resolution ('kernelEvidence' builds on that);
+-- a definition without a known body is left alone.
+resolveEvidence :: CoreExpr -> KernelM CoreExpr
+resolveEvidence = go (0 :: Int)
+  where
+    go n e = do
+      let producers = nubBy (\a b -> getUnique a == getUnique b)
+                      [v | v <- exprVars e, producesEvidence v]
+      unfolded <- catMaybes <$> mapM unfoldIn producers
+      case unfolded of
+        [] -> return e
+        _  -> do
+          when (n >= limit) $ throwError $
+            "Unexpected expression. Dictionary evidence needs more than " ++ show limit ++
+            " rounds to resolve. Expr:\n" ++ prettyExpr e ++ "\n"
+          r <- simplifyOptFunc (foldl (\x f -> f x) e unfolded)
+          go (n + 1) r
+
+    -- the rewriting of @e@ by the body of @v@; 'Nothing' when @v@ has
+    -- no body the kernel knows of
+    unfoldIn v =
+      do
+        r <- (Right <$> getBodyByFuncId v) `catchError` (return . Left)
+        case r of
+          Left _     -> logMsg ("No body for evidence: " ++ prettyString v ++ "\n") >> return Nothing
+          Right (fl_id, body) ->
+            return $ Just (\x -> easySubstFunc (localiseOcc v x) fl_id body)
+
+    limit = 10 :: Int
+
+
+-- | Normalize the dictionary projections of a law goal: a superclass
+-- selector applied to a concrete instance dictionary is replaced by
+-- the dictionary GHC's simplifier leaves in proof terms, while a
+-- selector on a dictionary variable and the instance dictionary itself
+-- stay as written. The rule made from the proof then matches proofs
+-- with the same spelling.
+normaliseLawGoal :: CoreExpr -> KernelM CoreExpr
+normaliseLawGoal = go (0 :: Int)
+  where
+    go n e = do
+      let targets = nubBy (\a b -> getUnique a == getUnique b) (goalTargets e)
+      unfolded <- catMaybes <$> mapM unfoldIn targets
+      case unfolded of
+        [] -> return e
+        _  -> do
+          when (n >= limit) $ throwError $
+            "Unexpected expression. Law dictionary projections need more than " ++
+            show limit ++ " rounds. Expr:\n" ++ prettyExpr e ++ "\n"
+          r <- simplifyOptFunc (foldl (\x f -> f x) e unfolded)
+          go (n + 1) r
+
+    unfoldIn v =
+      do
+        r <- (Right <$> getBodyByFuncId v) `catchError` (return . Left)
+        case r of
+          Left _ -> logMsg ("No body for evidence: " ++ prettyString v ++ "\n") >> return Nothing
+          Right (fl_id, body) ->
+            return $ Just (\x -> easySubstFunc (localiseOcc v x) fl_id body)
+
+    goalTargets e = concatMap at (universe e)
+      where
+        at node = case collectArgs (noCast node) of
+          (Var f, args)
+            | isDictHelper f -> [f]
+            | isDictSelector f
+            , let dfuns = [ d | a <- args, not (isTypeArg a)
+                              , let (h, _) = collectArgs (noCast a)
+                              , Var d <- [h], isDFunId d ]
+            , not (null dfuns) -> f : dfuns
+          _ -> []
+
+    isDictSelector f =
+      isClassOpId f && isDictTy (resultType (dropForAlls (idType f)))
+
+    isDictHelper f =
+      not (isDFunId f) && not (isClassOpId f)
+      && case splitFunTy_maybe (dropForAlls (idType f)) of
+           Just _ -> isDictTy (resultType (dropForAlls (idType f)))
+           Nothing -> False
+
+    limit = 10 :: Int
+
 
 -- | Substitute rules. lookupRule wrapper
 substRule :: [PostlDef] -> CoreExpr -> KernelM CoreExpr
@@ -1540,6 +1784,67 @@ substRule pstls expr =
 
 
 ---- FUNEXT CLOSURE (trusted)
+-- | The registered rule at @site@ as a function equation: the funext
+-- closure ('funextClosedPstl') where it fires; else, at a site of
+-- function type that the pointwise rule does not reach, the rule itself
+-- under an eta expansion of the site ('etaPointwise'); with the
+-- hypotheses the firing assumes ('fireRule'). The failure of the
+-- closure is what is reported; the expansion's reason goes to the log.
+extRewrite :: PostlDef -> CoreExpr -> KernelM (CoreExpr, [Hyp])
+extRewrite pstl site =
+  do
+    r <- (Right <$> closed) `catchError` (return . Left)
+    case r of
+      Right x -> return x
+      Left e  -> do
+        p <- (Right <$> etaPointwise pstl site) `catchError` (return . Left)
+        case p of
+          Right (Just x) -> return x
+          _              -> do
+            logMsg (either id (const "The site is not of a shape an eta expansion applies to.\n") p)
+            hint <- missingDictionary pstl site
+            throwError (e ++ hint)
+  where
+    closed = do
+      ext_pstl <- funextClosedPstl pstl
+      fireRule ext_pstl site
+
+-- | The pointwise rule under an eta expansion of @site@. From
+-- @L v1 .. vn = R v1 .. vn@ (the rule) follows, by functionality and
+-- eta, the same for a function: @\w1 .. wm. S w1 .. wn@ rewrites to
+-- @\w1 .. wm. R'@ for any terms @wi@, so also for fresh variables bound
+-- around it — what the rewrite of @S@ is. @m@ is what the rule's
+-- left-hand side applies as terms beyond the site (@m == 0@ needs no
+-- expansion); the variables are fresh and typed as the site demands, so
+-- the result is well scoped whatever the rule's binders. 'Nothing' when
+-- the site is of no such shape.
+etaPointwise :: PostlDef -> CoreExpr -> KernelM (Maybe (CoreExpr, [Hyp]))
+etaPointwise pstl site =
+  case collectArgs site of
+    (Var _, _) | m > 0 -> Just <$> expand m in_scope [] site
+    _                  -> return Nothing
+  where
+    m = length (termArgs (pstl_lhs pstl)) - length (termArgs site)
+    termArgs e = [ a | a <- snd (collectArgs e), not (isTypeArg a) ]
+    in_scope = mkInScopeSet (exprFreeVars site) `extendInScopeSetSet`
+                 mkVarSet (ruleBinders (pstl_rule pstl))
+    ruleBinders rule = case rule of
+      Rule { ru_bndrs = bs } -> bs
+      _                      -> []
+    expand 0 _ ws e =
+      do
+        (rewritten, hyps) <- fireRule pstl e
+        logMsg $ "Rule `" ++ prettyString (pstl_id pstl) ++ "` fired under an eta expansion.\n"
+        return (etaCollapse (mkCoreLams (reverse ws) rewritten), hyps)
+    expand n scope ws e = case splitFunTy_maybe (exprType e) of
+      Just (_, mult, arg_ty, _) ->
+        let w = uniqAway scope (mkSysLocal (fsLit "x") base mult arg_ty)
+        in expand (n - 1) (extendInScopeSet scope w) (w : ws) (App e (Var w))
+      Nothing -> throwError $
+        "Rule `" ++ prettyString (pstl_id pstl) ++ "` is not extensionally applicable." ++
+        "\nThe site is not a function of enough arguments.\n"
+    base = getUnique (pstl_id pstl)
+
 -- | Peel eta layers, innermost first: @\v -> H .. v@ with @v@ not
 -- free in the rest becomes @H ..@. Stops at the first binder that
 -- cannot be peeled. Trusted: eta is a semantic principle the kernel
@@ -1602,7 +1907,7 @@ funextClosedPstl pstl =
             "\nThe rule binder `" ++ prettyString b ++ "` does not occur on both sides of the equation.\n"
           [] -> do
             hscEnv <- gets st_hscenv
-            case mkRulePstl hscEnv (pstl_id pstl) kept_bndrs f g of
+            case mkRulePstl hscEnv (pstl_id pstl) kept_bndrs (pstl_conds pstl) f g of
               Just ext_pstl -> return ext_pstl
               Nothing -> throwError $ notApplicable ++ "\nThe eta-closed side must be a function application.\n"
         else throwError $ notApplicable ++ "\nBoth ends of the chain must apply all value arguments of the lemma.\n"
@@ -1611,16 +1916,125 @@ funextClosedPstl pstl =
       "\nNot a plain rewrite rule.\n"
 
 
+---- RULE CONDITIONS (trusted)
+-- | Fire the rule at @site@, watching its conditions ('pstl_conds'):
+-- each law the rule is conditional on must hold for the dictionary the
+-- match puts in place of its binder, or the rule does not fire here.
+-- The dictionary is read off the match itself: template and site are
+-- the same application up to what the rule's variables stand for
+-- ('instantiation'). A dictionary variable leaves the law as a
+-- hypothesis of the theorem — the proof is then made under it, and
+-- 'madePostulate' lets the declaration keep it only as a dictionary
+-- argument of its own. The dictionary of an instance must have proved
+-- the law already ('dischargeLaw'): so a proof never gets to use the
+-- law of an instance whose proof is not done, its own included.
+fireRule :: PostlDef -> CoreExpr -> KernelM (CoreExpr, [Hyp])
+fireRule pstl site =
+  do
+    r <- (Right <$> substRule [pstl] site) `catchError` (return . Left)
+    case r of
+      Right expr -> (,) expr . concat <$> mapM (condition site) (pstl_conds pstl)
+      Left e     -> do
+        extra <- missingDictionary pstl site
+        throwError $ if null extra
+          then e
+          else "Rule `" ++ prettyString (pstl_id pstl) ++ "` not fired." ++ extra
+  where
+    condition site (method, b) =
+      do
+        st  <- get
+        law <- case [ law | law <- st_laws st, sameId method (law_method law) ] of
+          (law : _) -> return law
+          []        -> throwError "Internal error. A rule is conditional on a law that is not registered.\n"
+        case instantiation b (pstl_lhs pstl) site of
+          Just (Right e) -> justified law e
+          _ -> throwError $
+            "Rule `" ++ prettyString (pstl_id pstl) ++ "` is conditional on the law `" ++
+            prettyString method ++ "` at a dictionary the expression does not show.\n"
+
+    -- the law must hold for this dictionary
+    justified law e =
+      case collectArgs (noCast e) of
+        (Var d, _) | isDFunId d ->
+          do
+            st <- get
+            let proved = any (\(d', m, _) -> sameId d' d && sameId m (law_method law)) (st_lawinsts st)
+                local  = any (sameId d) (map fst (st_funcdefs st ++ st_base_defs st))
+            unless proved $ throwError $
+              "The law `" ++ prettyString (law_method law) ++ "` is not proved for the instance `" ++
+              prettyString d ++ "`: the proof of an instance cannot use the law it is to prove, and it cannot" ++
+              " use one whose proof is not checked yet.\n" ++
+              (if local then "Declare the instances it uses the laws of, with their proofs, first.\n"
+                        else "This instance is defined in another module, where its proof is out of the checker's reach.\n")
+            logMsg $ "Law `" ++ prettyString (law_method law) ++ "` at the instance dictionary " ++
+                      prettyString d ++ ".\n"
+            return []
+        _ | Var v <- noCast e ->
+            do
+              logMsg $ "Law `" ++ prettyString (law_method law) ++ "` assumed for the dictionary " ++ prettyString v ++ ".\n"
+              return [ Hyp { hyp_binder = v
+                           , hyp_lhs = substVars [(law_dict law, e)] (law_lhs law)
+                           , hyp_rhs = substVars [(law_dict law, e)] (law_rhs law)
+                           , hyp_law = Just (law_method law) } ]
+        _ -> throwError $
+          "Rule `" ++ prettyString (pstl_id pstl) ++ "` is conditional on the law `" ++
+          prettyString (law_method law) ++ "`, which holds for a dictionary of class " ++
+          prettyString (law_class law) ++ " or for an instance that proved it, and not for:\n  " ++
+          prettyExpr e ++ "\n"
+
+-- | What @site@ has where @template@ has the dictionary @b@: the two
+-- are the two sides of a rule match, the same application up to what
+-- the rule's variables stand for. 'Left' names a place where they do
+-- not line up, 'Nothing' says the template does not mention @b@.
+instantiation :: Id -> CoreExpr -> CoreExpr -> Maybe (Either String CoreExpr)
+instantiation b template site = go (noCast template) (noCast site)
+  where
+    go t s
+      | Var v <- t = if v == b then Just (Right (noCast s)) else Nothing
+      | otherwise  =
+          case (collectArgs t, collectArgs s) of
+            ((Var f, targs), (Var g, sargs))
+              | f == g -> firstJust [ go a a' | (a, a') <- zip (termArgs targs) (termArgs sargs) ]
+            _ -> Just (Left (prettyExpr t))
+    termArgs = filter (not . isTypeArg)
+    firstJust = foldr (\x acc -> maybe acc Just x) Nothing
+
+-- | The expression without the casts and ticks that wrap it.
+noCast :: CoreExpr -> CoreExpr
+noCast (Cast e _) = noCast e
+noCast (Tick _ e) = noCast e
+noCast e          = e
+
+-- | What to add to the failure of a rule conditional on a law when the
+-- reason is the dictionary: the expression does not have one the law
+-- holds for. Empty otherwise.
+missingDictionary :: PostlDef -> CoreExpr -> KernelM String
+missingDictionary pstl site =
+  do
+    st <- get
+    return $ case [ (law, b) | (method, b) <- pstl_conds pstl, law <- st_laws st, sameId method (law_method law) ] of
+      ((law, b) : _)
+        | Just (Right e) <- instantiation b (pstl_lhs pstl) site
+        , Just (cls, _)  <- dictClassArgs (dropForAlls (exprType e))
+        , cls == law_class law -> ""
+        | otherwise ->
+            "\nThe law `" ++ prettyString (law_method law) ++ "` is a property of the instances of `" ++
+            prettyString (law_class law) ++ "`: it holds for a call made with a dictionary of that class (a constraint" ++
+            " of the proof, or of the instance being proved), and at an instance whose proof of it was checked.\n"
+      [] -> ""
+
 ---- POSTULATE REGISTRY
 -- | Helper creating PostlDef
-mkRulePstl :: HscEnv -> Id -> [CoreBndr] -> CoreExpr -> CoreExpr -> Maybe PostlDef
-mkRulePstl hscEnv pstl_id pstl_binds pstl_lhs pstl_rhs =
+mkRulePstl :: HscEnv -> Id -> [CoreBndr] -> [(Id, Id)]
+           -> CoreExpr -> CoreExpr -> Maybe PostlDef
+mkRulePstl hscEnv pstl_id pstl_binds pstl_conds pstl_lhs pstl_rhs =
   case lhs_func of
         Var fid -> Just $ mkRuleHelper (getName fid) fid
         _       -> Nothing
   where
     (lhs_func, lhs_args) = collectArgs pstl_lhs
-    mkRuleHelper lhs_f_name f_id = PostlDef pstl_id f_infoId rule pstl_lhs pstl_rhs
+    mkRuleHelper lhs_f_name f_id =
+      PostlDef pstl_id f_infoId rule pstl_lhs pstl_rhs pstl_conds
       where
         rule = mkRule
           (getModule hscEnv)
@@ -1638,19 +2052,248 @@ mkRulePstl hscEnv pstl_id pstl_binds pstl_lhs pstl_rhs =
 madePostulate :: Id -> Theorem -> KernelM ()
 madePostulate fn_id thm =
   do
-    unless (null (thmCtx thm)) $
-      throwError $
-        "Internal error. The proof still depends on hypotheses that were not discharged." ++
-        concat ["\n  " ++ prettyExpr (hyp_lhs h) ++ " = " ++ prettyExpr (hyp_rhs h) | h <- thmCtx thm] ++ "\n"
     (f_id, f_body)     <- getBodyByFuncId fn_id
     let (pstl_binds, _) = collectBinders f_body
+        (assumed, left) = partition (isJust . hyp_law) (thmCtx thm)
+    unless (null left) $
+      throwError $
+        "Internal error. The proof still depends on hypotheses that were not discharged." ++
+        concat ["\n  " ++ prettyExpr (hyp_lhs h) ++ " = " ++ prettyExpr (hyp_rhs h) | h <- left] ++ "\n"
+    -- a law may be assumed for a dictionary the declaration itself
+    -- takes: the declaration's equation then holds wherever the law
+    -- does for that dictionary ('pstl_conds')
+    conds <- forM assumed $ \h ->
+      do
+        let b = hyp_binder h
+        unless (any (sameId b) pstl_binds) $ throwError $
+          "The proof uses a law for a dictionary that is not an argument of the declaration: " ++
+          prettyString b ++ "\n  " ++ prettyExpr (hyp_lhs h) ++ " = " ++ prettyExpr (hyp_rhs h) ++ "\n"
+        return (fromJust (hyp_law h), b)
     hscEnv             <- gets st_hscenv
-    case mkRulePstl hscEnv f_id pstl_binds (thmLeft thm) (thmRight thm) of
+    case mkRulePstl hscEnv f_id pstl_binds conds (thmLeft thm) (thmRight thm) of
       Nothing -> logMsg $ "Can't make postulate from `" ++ prettyString f_id ++
         "`.\n  Pstl_lhs must be of form (f e1 .. en) where f is not forall'd.\n"
       Just new_postl -> do
         logMsg $ "Made new postulate from: " ++ prettyString f_id ++ "\n"
         modify (\st -> st { st_postldefs = new_postl : st_postldefs st})
+
+
+---- LAWS OF TYPE CLASSES
+-- | The class a dictionary's type belongs to, with its type arguments;
+-- for the type of a dictionary itself or of something producing one
+-- (an instance dictionary, a superclass selector), under its arguments.
+dictClassArgs :: Type -> Maybe (Class, [Type])
+dictClassArgs = go . dropForAlls
+  where
+    go t
+      | Just (tc, tys) <- splitTyConApp_maybe t
+      , Just cls       <- tyConClass_maybe tc = Just (cls, tys)
+      | Just (_, _, _, res) <- splitFunTy_maybe t = go res
+      | otherwise = Nothing
+
+-- | The class method whose default definition a binding is, if it is
+-- one. The compiler marks a default method in no other way than by its
+-- shape, so that is what is checked: the binding's first dictionary
+-- binder is the dictionary of a class applied to exactly that class's
+-- own type variables, and the binding's name ends with the name of a
+-- method of that class. A method of an instance carries the instance's
+-- own variables in its dictionaries, so it never passes.
+defaultMethodOf :: Id -> [CoreBndr] -> Maybe Id
+defaultMethodOf fn_id binds = do
+  dict <- find isDictId binds
+  (cls, tys) <- dictClassArgs (idType dict)
+  guard (length tys == length (classTyVars cls)
+         && and (zipWith eqType tys (map mkTyVarTy (classTyVars cls))))
+  let occ = occNameString (getOccName fn_id)
+      meth_occ m = occNameString (getOccName m)
+  find (\m -> occ == "$dm" ++ meth_occ m || occ == "$c" ++ meth_occ m) (classMethods cls)
+
+-- | Register the law stated by the default method @fn_id@ of a class:
+-- @thm@ is the equation of its chain, and nothing proves it there. The
+-- law is an axiom about the class dictionary, used where a dictionary
+-- of the class is in scope and justified by every instance proving it
+-- ('dischargeLaw'). So the statement must depend on the dictionary: an
+-- equation that does not is not a property of the instances, and its
+-- rule would fire at types the class says nothing about. The statement
+-- becomes a rule under the method's name.
+madeLaw :: Id -> Theorem -> KernelM LawDef
+madeLaw fn_id thm =
+  withScope "madeLaw" $
+    do
+      unless (null (thmCtx thm)) $
+        throwError $
+          "Internal error. A law must not depend on induction hypotheses." ++
+          concat ["\n  " ++ prettyExpr (hyp_lhs h) ++ " = " ++ prettyExpr (hyp_rhs h) | h <- thmCtx thm] ++ "\n"
+      (f_id, f_body) <- getBodyByFuncId fn_id
+      let binds = fst (collectBinders f_body)
+          dict  = find isDictId binds
+          notALaw why = throwError $ "Not a law: `" ++ prettyString f_id ++ "` " ++ why ++ "\n"
+      method <- maybe (notALaw "is not a default method of a class") return
+                   (defaultMethodOf f_id binds)
+      cls <- case dict >>= (dictClassArgs . idType) of
+        Just (cls, _) -> return cls
+        Nothing       -> notALaw "has no dictionary of a class among its arguments"
+      let stmt_vars = exprFreeVars (thmLeft thm) `unionVarSet` exprFreeVars (thmRight thm)
+      unless (maybe False (`elemVarSet` stmt_vars) dict) $
+        throwError $
+          "Law `" ++ prettyString method ++ "` of class " ++ prettyString cls ++
+          " does not use the class dictionary, so it is not a property of its instances." ++
+          "\n  " ++ prettyExpr (thmLeft thm) ++ "\n  ==\n  " ++ prettyExpr (thmRight thm) ++ "\n"
+      hscEnv <- gets st_hscenv
+      case mkRulePstl hscEnv method binds [(method, fromJust dict)] (thmLeft thm) (thmRight thm) of
+        Nothing -> throwError $
+          "Law `" ++ prettyString method ++ "` must state an equation between applications of a function." ++
+          "\n  " ++ prettyExpr (thmLeft thm) ++ "\n  ==\n  " ++ prettyExpr (thmRight thm) ++ "\n"
+        Just pstl -> do
+          logMsg $ "Made law from: " ++ prettyString f_id ++ "\n"
+          let law = LawDef
+                { law_method = method, law_class = cls, law_binds = binds
+                , law_dict = fromJust dict
+                , law_lhs = thmLeft thm, law_rhs = thmRight thm, law_pstl = pstl }
+          modify (\st -> st { st_laws = law : st_laws st })
+          return law
+
+-- | Position of the law's dictionary binder among its statement's.
+lawDictIndex :: LawDef -> Int
+lawDictIndex law = fromJust (elemIndex (law_dict law) (law_binds law))
+
+-- | The law for the instance with dictionary @dfun@, under the leading
+-- binders @binders@ of the method proving it. The class type variables
+-- of the statement get the types of the instance and its dictionary
+-- binder the instance's dictionary; the statement's own binders are
+-- renamed onto @binders@ by position — first those of the dictionary
+-- (the instance's type variables and its context), then the method's
+-- own. @binders@ may stop short of the method's own value arguments:
+-- the third component returns them, for a proof stated as an equation
+-- of functions ('dischargeLaw' applies the proof to them).
+lawGoal :: LawDef -> Id -> [Id] -> KernelM (CoreExpr, CoreExpr, [Id])
+lawGoal law dfun binders =
+  withScope "lawGoal" $
+    do
+      (_, d_body) <- getBodyByFuncId dfun
+      let type_tvs = fst (splitForAllTyVars (idType dfun))
+          d_binds  = fst (collectBinders d_body)
+          -- a dictionary that is the method itself (a class with one
+          -- method and no superclass) binds nothing: its type variables
+          -- and context are then the proof's leading binders
+          own      = if null d_binds
+                       then take (length type_tvs + length (dictContext (idType dfun))) binders
+                       else d_binds
+          d_tvs    = filter isTyVar own
+          d_dicts  = filter (not . isTyVar) own
+          from     = own ++ drop (1 + lawDictIndex law) (law_binds law)
+          taken    = take (length binders) from
+          kind b   = (isTyVar b, isDictId b)
+          internal why = throwError $
+            "Internal error. " ++ why ++ ": " ++ prettyString dfun ++ "\n"
+      (cls, tys) <- maybe (internal "not the dictionary of a class") return
+                      (dictClassArgs (dropForAlls (idType dfun)))
+      unless (cls == law_class law) $ internal $
+        "an instance of " ++ prettyString cls ++ " for a law of " ++ prettyString (law_class law)
+      unless (length type_tvs == length d_tvs) $ internal "type variables do not line up with its binders"
+      unless (length binders <= length from
+              && and (zipWith (\a b -> kind a == kind b) taken binders)) $
+        throwError $
+          "The arguments of the proof do not match the law `" ++ prettyString (law_method law) ++ "`." ++
+          "\n  law:   " ++ unwords (map prettyString from) ++
+          "\n  proof: " ++ unwords (map prettyString binders) ++ "\n"
+      -- the instance's types as written with the dictionary's own binders
+      let cls_args = map (substTy (zipTvSubst type_tvs (map mkTyVarTy d_tvs))) tys
+          inst = zip (classTyVars (law_class law)) (map Type cls_args)
+                  ++ [(law_dict law,
+                       mkCoreApps (Var dfun) (map (Type . mkTyVarTy) d_tvs ++ map Var d_dicts))]
+          -- the statement onto the proof: its type variables become the
+          -- proof's, its other binders the proof's
+          rename = [ (b, if isTyVar b then Type (mkTyVarTy b') else Var b')
+                   | (b, b') <- zip taken binders ]
+          goal e = substVars rename (substVars inst e)
+          describe e = "\n  " ++ prettyExpr e
+      lhs <- normaliseLawGoal (goal (law_lhs law))
+      rhs <- normaliseLawGoal (goal (law_rhs law))
+      logMsg $ "Law `" ++ prettyString (law_method law) ++ "` for " ++ prettyString dfun ++ ":"
+                 ++ describe lhs ++ "\n  ==" ++ describe rhs ++ "\n"
+      return (lhs, rhs, drop (length binders) from)
+
+-- | The constraints of a dictionary's type: what it takes before it
+-- is the dictionary.
+dictContext :: Type -> [Type]
+dictContext = go . dropForAlls
+  where
+    go t
+      | Just (_, _, arg, res) <- splitFunTy_maybe t = arg : go res
+      | otherwise                                 = []
+
+-- | The binders of the law's statement after its dictionary: the
+-- method's own, which the method of an instance binds last.
+lawOwnBinds :: LawDef -> [Id]
+lawOwnBinds law = drop (1 + lawDictIndex law) (law_binds law)
+
+-- | Record that the instance with dictionary @dfun@ proves the law by
+-- the declaration @decl@: @thm@ must be exactly the law for that
+-- instance ('lawGoal'), under the declaration's leading binders, with
+-- no hypothesis left but laws — and those only for the dictionaries of
+-- the instance's own context, which is what makes the law for all
+-- instances follow from the instances proving it. The theorem is built
+-- by the caller; the kernel checks what it states before the instance
+-- counts as discharged.
+dischargeLaw :: LawDef -> Id -> Id -> Theorem -> KernelM ()
+dischargeLaw law dfun decl thm =
+  withScope "dischargeLaw" $
+    do
+      (_, body) <- getBodyByFuncId decl
+      let binders = fst (collectBinders body)
+          (assumed, left) = partition (isJust . hyp_law) (thmCtx thm)
+          stray = [ h | h <- assumed, not (any (sameId (hyp_binder h)) binders) ]
+      unless (null left && null stray) $ throwError $
+        "Internal error. The proof of a law depends on hypotheses it may not assume.\n" ++
+        concat ["\n  " ++ prettyExpr (hyp_lhs h) ++ " = " ++ prettyExpr (hyp_rhs h) | h <- left ++ stray] ++ "\n"
+      (l, r, extra) <- lawGoal law dfun binders
+      unless (null extra) $ throwError $
+        "Internal error. The proof of a law leaves its arguments unapplied: " ++
+        unwords (map prettyString extra) ++ "\n"
+      unless (alphaEq l (thmLeft thm) && alphaEq r (thmRight thm)) $
+        throwError $
+          "The proof proves other endpoints than the law for this instance." ++
+          "\n  expected: " ++ prettyExpr l ++ "\n       ==: " ++ prettyExpr r ++
+          "\n  proved:   " ++ prettyExpr (thmLeft thm) ++ "\n       ==: " ++ prettyExpr (thmRight thm) ++ "\n"
+      logMsg $ "Discharged law `" ++ prettyString (law_method law) ++ "` for " ++ prettyString dfun ++ ".\n"
+      modify (\st -> st { st_lawinsts = (dfun, law_method law, decl) : st_lawinsts st })
+
+-- | The rules to use the law stated by @method@ by: its own, which
+-- fires where a dictionary of its class is in scope, then for every
+-- instance that proved it the rule made of that proof, which fires at
+-- the instance.
+lawRules :: Id -> KernelM [PostlDef]
+lawRules method =
+  do
+    st <- get
+    let proved = [ decl | (_, m, decl) <- st_lawinsts st, sameId m method ]
+    case [ law | law <- st_laws st, sameId (law_method law) method ] of
+      (law : _) -> return (law_pstl law : [ pstl | pstl <- st_postldefs st, any (`sameId` pstl_id pstl) proved ])
+      []        -> return []
+
+-- | The instances that do not prove every law of their class: the
+-- dictionary of the instance with the law it leaves open. Every
+-- instance dictionary of the program counts, whichever module declares
+-- it, and so does one of another module whose dictionary the program
+-- uses: its proof is out of the checker's reach.
+undischargedLaws :: KernelM [(Id, LawDef)]
+undischargedLaws =
+  do
+    st <- get
+    let same a b      = getUnique a == getUnique b
+        defined       = map fst (st_funcdefs st ++ st_base_defs st)
+        -- the instance dictionaries used from other modules
+        foreign_dfuns = nubBy same
+          [ v | (_, body) <- st_funcdefs st, v <- exprVars body
+          , isDFunId v, not (any (same v) defined) ]
+        dfuns = filter isDFunId defined ++ foreign_dfuns
+    return [ (dfun, law)
+           | dfun <- dfuns
+           , Just (cls, _) <- [dictClassArgs (dropForAlls (idType dfun))]
+           , law <- st_laws st
+           , law_class law == cls
+           , not (any (\(d, m, _) -> same d dfun && same m (law_method law)) (st_lawinsts st)) ]
 
 
 ---- JUDGMENT

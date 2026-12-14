@@ -1,0 +1,307 @@
+ANALYZING FILE: examples/ProofsLawsFailure.hs
+
+functorId xs :: FunctorL f => f a -> f a (law)
+    fmap id xs
+    ==> xs
+badLaw xs :: BadLaw f => f a -> f a (law)
+    xs
+    ==> xs
+    error: Law `badLaw` of class BadLaw does not use the class dictionary, so it is not a property of its instances.
+             xs
+             ==
+             xs
+
+           └─ law badLaw (1 conversions)
+              ├─ !! Law `badLaw` of class BadLaw does not use the class dictionary, so it is not a property of its instances.
+              └─ madeLaw
+                 └─ !! Law `badLaw` of class BadLaw does not use the class dictionary, so it is not a property of its instances.
+worseLaw xs :: WorseLaw f => f a -> () -> f a (law)
+    \ ds_daQS -> case ds_daQS of { () -> fmap id xs }
+    ==> \ ds_daQT -> case ds_daQT of { () -> xs }
+    error: Law `worseLaw` must state an equation between applications of a function.
+             \ ds_daQS -> case ds_daQS of { () -> fmap id xs }
+             ==
+             \ ds_daQT -> case ds_daQT of { () -> xs }
+
+           └─ law worseLaw (1 conversions)
+              ├─ !! Law `worseLaw` must state an equation between applications of a function.
+              └─ madeLaw
+                 └─ !! Law `worseLaw` must state an equation between applications of a function.
+splitLaw ds_daQX :: SplitLaw f => Maybe (f a) -> Maybe (f a) (law)
+    Nothing
+    ==> Just xs
+    error: A law is stated as one equation, without case splits.
+           └─ law splitLaw (2 conversions)
+              └─ !! A law is stated as one equation, without case splits.
+propOnLaw xs :: FunctorL f => f a -> f a
+    fmap id xs
+    ==> xs
+    error: conversion 1/1 of 'propOnLaw' (prop) failed:
+           `ProofsLawsFailure.functorId` is a law of a type class, not a proved lemma: use T.law.
+           └─ decl propOnLaw (1 conversions)
+              ├─ !! conversion 1/1 of 'propOnLaw' (prop) failed:
+              └─ conv 1/1: prop
+                 ├─ !! conversion 1/1 of 'propOnLaw' (prop) failed:
+                 └─ prop 'functorId
+                    ├─ !! `ProofsLawsFailure.functorId` is a law of a type class, not a proved lemma: use T.law.
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  xs
+                    │  expr:
+                    │  fmap id xs
+                    └─ Get diff:
+                         cntr_expr: xs
+                              expr: fmap id xs
+lawWithoutDictionary xs :: Functor f => f a -> f a
+    fmap id xs
+    ==> xs
+    error: conversion 1/1 of 'lawWithoutDictionary' (law) failed:
+           Rule `functorId` not fired.
+           The law `functorId` is a property of the instances of `FunctorL`: it holds for a call made with a dictionary of that class (a constraint of the proof, or of the instance being proved), and at an instance whose proof of it was checked.
+
+           └─ decl lawWithoutDictionary (1 conversions)
+              ├─ !! conversion 1/1 of 'lawWithoutDictionary' (law) failed:
+              └─ conv 1/1: law
+                 ├─ !! conversion 1/1 of 'lawWithoutDictionary' (law) failed:
+                 └─ law 'functorId
+                    ├─ !! Rule `functorId` not fired.
+                    ├─ RuleAt functorId
+                    │  ├─ !! Rule `functorId` not fired.
+                    │  └─ Rule `["functorId"]` not fired.
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  xs
+                    │  expr:
+                    │  fmap id xs
+                    └─ Get diff:
+                         cntr_expr: xs
+                              expr: fmap id xs
+viaLaw xs :: FunctorL f => f a -> f a
+    fmap id xs
+    ==> xs
+functorId xs [FunctorL Other] :: Other a -> Other a
+    id xs
+    ==> xs
+    error: The proof proves other endpoints than the law for this instance.
+             expected: fmap id xs
+                  ==: xs
+             proved:   id xs
+                  ==: xs
+
+           └─ decl $cfunctorId (1 conversions)
+              ├─ !! The proof proves other endpoints than the law for this instance.
+              ├─ law functorId for FunctorL Other
+              │  ├─ !! The proof proves other endpoints than the law for this instance.
+              │  ├─ lawGoal
+              │  │  ├─ Law `functorId` for $fFunctorLOther:
+              │  │  │    fmap id xs
+              │  │  │    ==
+              │  │  │    xs
+              │  │  └─ Try simplifyOptFunc n=0
+              │  └─ kernelEvidence
+              │     ├─ !! Error. Not equal.
+              │     ├─ EXPR: id xs
+              │     │  ==?==
+              │     │  CNTR: $cfmap id xs
+              │     │  Compare result: False
+              │     ├─ After the resolution of the evidence (dictionaries shown):
+              │     │    $cfmap @a @a (id @a) xs
+              │     │    ==?==
+              │     │    id @(Other a) xs
+              │     └─ Try simplifyOptFunc n=0
+              └─ conv 1/1: def
+                 └─ def 'id
+                    ├─ Compare result: True
+                    ├─ DefAt id
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  └─ Substitute def for function: id
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  xs
+                    │  expr:
+                    │  id xs
+                    └─ Get diff:
+                         cntr_expr: xs
+                              expr: id xs
+functorId xs [FunctorL Maybe2] :: Maybe2 a -> Maybe2 a
+    fmap id Nothing2
+    ==> Nothing2
+    error: The method is defined by 2 clauses, 1 of which carry a proof chain.
+           └─ decl $cfunctorId (1 conversions)
+              ├─ !! The method is defined by 2 clauses, 1 of which carry a proof chain.
+              ├─ law functorId for FunctorL Maybe2
+              │  ├─ !! The method is defined by 2 clauses, 1 of which carry a proof chain.
+              │  └─ lawGoal
+              │     ├─ Law `functorId` for $fFunctorLMaybe2:
+              │     │    fmap id ds_daRj
+              │     │    ==
+              │     │    ds_daRj
+              │     └─ Try simplifyOptFunc n=0
+              └─ conv 1/1: inst
+                 └─ inst 'fmap
+                    ├─ Compare result: True
+                    ├─ InstAt fmap
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance method for inst: $cfmap
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance for instance_method: $fFunctorMaybe2
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute selector for instance_method: fmap
+                    │  └─ Try simplifyOptFunc n=0
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  Nothing2
+                    │  expr:
+                    │  fmap id Nothing2
+                    └─ Get diff:
+                         cntr_expr: Nothing2
+                              expr: fmap id
+boxId xs :: BoxL f => f a -> f a (law)
+    boxMap id xs
+    ==> xs
+boxViaLaw xs :: BoxL f => f a -> f a
+    boxMap id xs
+    ==> xs
+boxId xs [BoxL BoxDirect] :: BoxDirect a -> BoxDirect a
+    boxMap id xs
+    ==> xs
+    error: conversion 1/1 of '$cboxId' (law) failed:
+           The law `boxId` is not proved for the instance `$fBoxLBoxDirect`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+           Declare the instances it uses the laws of, with their proofs, first.
+
+           └─ decl $cboxId (1 conversions)
+              ├─ !! conversion 1/1 of '$cboxId' (law) failed:
+              └─ conv 1/1: law
+                 ├─ !! conversion 1/1 of '$cboxId' (law) failed:
+                 └─ law 'boxId
+                    ├─ !! The law `boxId` is not proved for the instance `$fBoxLBoxDirect`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+                    ├─ RuleAt boxId
+                    │  ├─ !! The law `boxId` is not proved for the instance `$fBoxLBoxDirect`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+                    │  └─ Rule fired:["boxId"]
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  xs
+                    │  expr:
+                    │  boxMap id xs
+                    └─ Get diff:
+                         cntr_expr: xs
+                              expr: boxMap id xs
+boxId xs [BoxL BoxLoop] :: BoxLoop a -> BoxLoop a
+    boxMap id xs
+    ==> xs
+    error: conversion 1/1 of '$cboxId' (prop) failed:
+           The law `boxId` is not proved for the instance `$fBoxLBoxLoop`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+           Declare the instances it uses the laws of, with their proofs, first.
+
+           └─ decl $cboxId (1 conversions)
+              ├─ !! conversion 1/1 of '$cboxId' (prop) failed:
+              └─ conv 1/1: prop
+                 ├─ !! conversion 1/1 of '$cboxId' (prop) failed:
+                 └─ prop 'boxViaLaw
+                    ├─ !! The law `boxId` is not proved for the instance `$fBoxLBoxLoop`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+                    ├─ RuleAt boxViaLaw
+                    │  ├─ !! The law `boxId` is not proved for the instance `$fBoxLBoxLoop`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+                    │  └─ Rule fired:["boxViaLaw"]
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  xs
+                    │  expr:
+                    │  boxMap id xs
+                    └─ Get diff:
+                         cntr_expr: xs
+                              expr: boxMap id xs
+boxId xs [BoxL BoxA] :: BoxA a -> BoxA a
+    boxMap id ds_daRb
+    ==> ds_daRb
+    error: conversion 2/2 of '$cboxId' (law) failed:
+           The law `boxId` is not proved for the instance `$fBoxLBoxB`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+           Declare the instances it uses the laws of, with their proofs, first.
+
+           └─ decl $cboxId (2 conversions)
+              ├─ !! conversion 2/2 of '$cboxId' (law) failed:
+              ├─ conv 2/2: law
+              │  ├─ !! conversion 2/2 of '$cboxId' (law) failed:
+              │  └─ law 'boxId
+              │     ├─ !! The law `boxId` is not proved for the instance `$fBoxLBoxB`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+              │     ├─ RuleAt boxId
+              │     │  ├─ !! The law `boxId` is not proved for the instance `$fBoxLBoxB`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+              │     │  └─ Rule fired:["boxId"]
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  ds_daRb
+              │     │  expr:
+              │     │  boxMap id (ds_daRb)
+              │     └─ Get diff:
+              │          cntr_expr: ds_daRb
+              │               expr: boxMap id (ds_daRb)
+              └─ conv 1/2: inst
+                 └─ inst 'boxMap
+                    ├─ Compare result: True
+                    ├─ InstAt boxMap
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance method for inst: $cboxMap
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance for instance_method: $fBoxLBoxA
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute selector for instance_method: boxMap
+                    │  └─ Try simplifyOptFunc n=0
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  boxMap id (ds_daRb)
+                    │  expr:
+                    │  boxMap id ds_daRb
+                    └─ Get diff:
+                         cntr_expr: boxMap
+                              expr: boxMap
+boxId xs [BoxL BoxB] :: BoxB a -> BoxB a
+    boxMap id ds_daR5
+    ==> ds_daR5
+    error: conversion 2/2 of '$cboxId' (law) failed:
+           The law `boxId` is not proved for the instance `$fBoxLBoxA`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+           Declare the instances it uses the laws of, with their proofs, first.
+
+           └─ decl $cboxId (2 conversions)
+              ├─ !! conversion 2/2 of '$cboxId' (law) failed:
+              ├─ conv 2/2: law
+              │  ├─ !! conversion 2/2 of '$cboxId' (law) failed:
+              │  └─ law 'boxId
+              │     ├─ !! The law `boxId` is not proved for the instance `$fBoxLBoxA`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+              │     ├─ RuleAt boxId
+              │     │  ├─ !! The law `boxId` is not proved for the instance `$fBoxLBoxA`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
+              │     │  └─ Rule fired:["boxId"]
+              │     ├─ firstDiff result:
+              │     │  cntr_expr:
+              │     │  ds_daR5
+              │     │  expr:
+              │     │  boxMap id (ds_daR5)
+              │     └─ Get diff:
+              │          cntr_expr: ds_daR5
+              │               expr: boxMap id (ds_daR5)
+              └─ conv 1/2: inst
+                 └─ inst 'boxMap
+                    ├─ Compare result: True
+                    ├─ InstAt boxMap
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance method for inst: $cboxMap
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute instance for instance_method: $fBoxLBoxB
+                    │  ├─ Try simplifyOptFunc n=0
+                    │  ├─ Substitute selector for instance_method: boxMap
+                    │  └─ Try simplifyOptFunc n=0
+                    ├─ firstDiff result:
+                    │  cntr_expr:
+                    │  boxMap id (ds_daR5)
+                    │  expr:
+                    │  boxMap id ds_daR5
+                    └─ Get diff:
+                         cntr_expr: boxMap
+                              expr: boxMap
+functorId xs [FunctorL Plain]
+    fmap id xs
+    ==> xs
+    error: The instance does not prove the law: its definition `$cfunctorId` carries no proof chain.
+functorId xs [FunctorL NoProof]
+    fmap id xs
+    ==> xs
+    error: The instance does not prove the law: it uses the class default of `functorId`, which only states the law.
+proved: 2, failed: 13, laws: 2

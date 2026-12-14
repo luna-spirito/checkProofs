@@ -10,9 +10,10 @@ exactly those endpoints. The checker ("CheckProofs") verifies the
 endpoints, so a tactic — standard or user-defined — cannot substitute
 an unrelated equation; it can only make a proof fail.
 
-The standard tactics ('def', 'prop', 'extProp', 'inst', 'eta', 'beta',
-'defRec', 'rec') are ordinary 'Tactic' values built on the trusted
-kernel API, exactly like the tactics a proof module defines itself.
+The standard tactics ('def', 'prop', 'extProp', 'law', 'extLaw', 'inst',
+'eta', 'beta', 'defRec', 'rec') are ordinary 'Tactic' values built on
+the trusted kernel API, exactly like the tactics a proof module defines
+itself.
 -}
 module Tactic
   ( -- * The tactic type
@@ -24,7 +25,7 @@ module Tactic
     -- * Chain markers
   , qed, postulate
     -- * Standard tactics
-  , def, defRec, prop, extProp, inst, beta, eta, reversed, tryBothWays
+  , def, defRec, prop, extProp, law, extLaw, inst, beta, eta, reversed, tryBothWays
   , rec, recNamed
     -- * Site selection helpers
   , firstDiff, nAppearance
@@ -32,12 +33,14 @@ module Tactic
 
 import qualified Language.Haskell.TH.Syntax as TH
 import GHC.Plugins hiding (getModule)
+import Control.Monad (forM)
 import Control.Monad.Except (MonadError(..))
 import Control.Monad.State.Lazy (gets)
 import Control.Applicative ((<|>))
 import Data.Bifunctor (bimap)
 import Data.Functor ((<&>))
-import Data.List (intercalate)
+import Data.List (inits, intercalate, tails, nubBy)
+import Data.Function (on)
 
 import Kernel
 import AstInfo (NameRef(..), nameMatchesId)
@@ -64,6 +67,11 @@ attempt :: KernelM Theorem -> KernelM (Maybe Theorem)
 attempt ma = withScope "attempt" $
   (Just <$> ma) `catchError` \e ->
     logMsg ("!! caught: " ++ unwords (take 1 (lines e))) >> return Nothing
+
+-- | Run a kernel computation and keep its error instead of throwing
+-- it. The kernel's log keeps everything the computation wrote.
+outcome :: KernelM a -> KernelM (Either String a)
+outcome ma = (Right <$> ma) `catchError` (return . Left)
 
 
 ---- CHAIN MARKERS
@@ -196,13 +204,7 @@ defOne comment n expr control = withScope ("def '" ++ nrOcc comment) $ do
   Just <$> kernelStep expr (DefAt ctx func_id args) control
 
 propOne :: NameRef -> Tactic
-propOne comment expr control = withScope ("prop '" ++ nrOcc comment) $ do
-  (diff_expr, ctx) <- firstDiff control expr
-  pstl             <- lookupPostl comment
-  case collectArgs diff_expr of
-    (Var _, _) -> return ()
-    _          -> throwError "Not implemented: postl diff not var."
-  Just <$> kernelStep expr (RuleAt ctx diff_expr pstl) control
+propOne = ruleTactic RuleAt "prop" lookupPostl
 
 -- | Fire a previously proved lemma /as a function equation/ at the
 -- first difference between the lines. The kernel closes the lemma
@@ -213,16 +215,77 @@ extProp :: TH.Name -> Tactic
 extProp nm = extPropOne (nameRef nm)
 
 extPropOne :: NameRef -> Tactic
-extPropOne comment expr control = withScope ("extProp '" ++ nrOcc comment) $ do
-  (diff_expr, ctx) <- firstDiff control expr
-  pstl             <- lookupPostl comment
-  case collectArgs diff_expr of
-    (Var _, _) -> return ()
-    _          -> throwError "Not implemented: postl diff not var."
-  Just <$> kernelStep expr (ExtRuleAt ctx diff_expr pstl) control
+extPropOne = ruleTactic ExtRuleAt "extProp" lookupPostl
+
+-- | Use a law of a type class, e.g. @T.law 'functorId@. The quoted
+-- name is the class method stating the law. The law is that every
+-- instance of the class proves it, and so it may be used where a
+-- dictionary of the class is in scope (a constraint of the proof, or
+-- of an instance being proved) and at an instance whose proof of it
+-- was checked. Directional like 'prop': the law's left-hand side sits
+-- on the current line; mirror with 'reversed'.
+law :: TH.Name -> Tactic
+law nm = lawTactic RuleAt "law" (nameRef nm)
+
+-- | Like 'law', but as a function equation ('extProp' to 'prop'): a
+-- law stated with its arguments also fires at the bare function.
+extLaw :: TH.Name -> Tactic
+extLaw nm = lawTactic ExtRuleAt "extLaw" (nameRef nm)
+
+-- | One rule-firing worker: the site is the first difference, and the
+-- rule @findRule@ finds for the quoted name must fire there.
+ruleTactic :: (Ctx -> CoreExpr -> PostlDef -> Pf) -> String
+           -> (NameRef -> KernelM PostlDef) -> NameRef -> Tactic
+ruleTactic mk what findRule comment expr control =
+  withScope (what ++ " '" ++ nrOcc comment) $ do
+    (diff_expr, ctx) <- firstDiff control expr
+    pstl             <- findRule comment
+    case collectArgs diff_expr of
+      (Var _, _) -> return ()
+      _          -> throwError "Not implemented: postl diff not var."
+    Just <$> kernelStep expr (mk ctx diff_expr pstl) control
+
+-- | One law-firing worker: like 'ruleTactic' and, failing that, the
+-- law where it applies. The two sides of a law are two ways of writing
+-- one call, and their difference lies inside the arguments
+-- (@fmap g (fmap h xs)@ against @fmap (g . h) xs@ differs in the outer
+-- function), where the first difference is not the call the law is
+-- about. So every whole application of the law's function in the
+-- current line is tried too, outermost first, with every rule the law
+-- goes by ('lookupLaw'); the kernel verifies each rewrite, that it
+-- leads to the next line and that the law may be used there.
+lawTactic :: (Ctx -> CoreExpr -> PostlDef -> Pf) -> String -> NameRef -> Tactic
+lawTactic mk what comment expr control =
+  withScope (what ++ " '" ++ nrOcc comment) $ do
+    rules <- lookupLaw comment
+    (diff_expr, ctx) <- firstDiff control expr
+    let at_diff   = case collectArgs diff_expr of
+          (Var _, _) -> [(diff_expr, ctx)]
+          _          -> []
+        elsewhere = nubBy (alphaEq `on` fst)
+          [ candidate | pstl <- rules, candidate@(site, _) <- sitesOf (pstl_fid pstl) expr
+                      , not (alphaEq site diff_expr) ]
+        note = if null elsewhere
+                 then ""
+                 else "\nThe law was also tried at " ++ show (length elsewhere)
+                      ++ " other positions of the current line.\n"
+    case rules of
+      []         -> throwError "Internal error. A law without a rule.\n"
+      (pstl : _) -> case at_diff ++ elsewhere of
+        -- the law's function is nowhere in the line: the usual error
+        []    -> Just <$> kernelStep expr (mk ctx diff_expr pstl) control
+        tries -> do
+          attempts <- forM tries $ \ (site, ctx') ->
+            mapM (\ rule -> outcome (kernelStep expr (mk ctx' site rule) control)) rules
+          case [ thm | Right thm <- concat attempts ] of
+            thm : _ -> return (Just thm)
+            []      -> throwError $ case [ e | Left e <- concat attempts ] of
+              (e : _) -> e ++ note
+              []      -> "No rule fired." ++ note
 
 -- | The registered postulate matching a quoted lemma name; the name
--- must resolve to exactly one.
+-- must resolve to exactly one. A law is not a lemma: it is assumed,
+-- not proved, and has its own tactic.
 lookupPostl :: NameRef -> KernelM PostlDef
 lookupPostl comment = do
   postl_defs      <- gets st_postldefs
@@ -230,7 +293,25 @@ lookupPostl comment = do
   case matchedPstls of
     [pstl] -> return pstl
     (_:_)  -> throwError $ "Unexpected postulate. Found more than one matched with comment `" ++ show comment ++ "`"
-    []     -> throwError $ "Unexpected postulate. Not found match with comment `"             ++ show comment ++ "`"
+    []     -> do
+      laws <- gets st_laws
+      case filter (nameMatchesId comment . lawId) laws of
+        (_:_) -> throwError $ "`" ++ show comment ++ "` is a law of a type class, not a proved lemma: use T.law."
+        []    -> throwError $ "Unexpected postulate. Not found match with comment `"             ++ show comment ++ "`"
+
+-- | The rules of the law matching a quoted method name; the name must
+-- resolve to exactly one law ('Kernel.lawRules').
+lookupLaw :: NameRef -> KernelM [PostlDef]
+lookupLaw comment = do
+  laws   <- gets st_laws
+  lemmas <- gets st_postldefs
+  let matchedLaws = filter (nameMatchesId comment . lawId) laws
+  case matchedLaws of
+    [lawDef] -> lawRules (lawId lawDef)
+    (_:_) -> throwError $ "Unexpected law. Found more than one matched with comment `" ++ show comment ++ "`"
+    []    -> case filter (nameMatchesId comment . pstl_id) lemmas of
+      (_:_) -> throwError $ "`" ++ show comment ++ "` is a proved lemma, not a law of a type class: use T.prop."
+      []    -> throwError $ "Unexpected law. Not found match with comment `" ++ show comment ++ "`"
 
 instOne :: NameRef -> Tactic
 instOne comment expr control = withScope ("inst '" ++ nrOcc comment) $ do
@@ -336,6 +417,28 @@ nAppearance comnt m expr = go m expr >>= (\(x, y, _) -> return (x, y))
     go n e = return (e, Hole, n)
 
     updBuilder updater (diff_expr, ctx, n) = (diff_expr, updater ctx, n)
+
+-- | Every whole application of @f@ in the expression, outermost first,
+-- with the context each sits in: @plugCtx ctx site@ is the expression.
+-- The shorter spines an application is made of are not repeated.
+sitesOf :: Id -> CoreExpr -> [(CoreExpr, Ctx)]
+sitesOf f = go id False
+  where
+    headed e = case collectArgs e of (Var v, _) -> v == f; _ -> False
+    -- @in_spine@: a strict part of an application of @f@ already yielded
+    go outer in_spine e =
+      [ (e, outer Hole) | not in_spine, App {} <- [e], headed e ]
+        ++ case e of
+             App fun arg ->
+               go (outer . (`CAppF` arg)) (headed e) fun
+                 ++ go (outer . CAppA fun) False arg
+             Lam b body -> go (outer . CLam b) False body
+             Cast e' co -> go (outer . CCast co) False e'
+             Case s b ty alts ->
+               go (outer . CCaseScrut b ty alts) False s
+                 ++ concat [ go (outer . CCaseAlt s b ty before con bs after) False rhs
+                           | (before, Alt con bs rhs, after) <- zip3 (inits alts) alts (drop 1 (tails alts)) ]
+             _ -> []
 
 -- | The function applied at the rewrite site must be the quoted name.
 checkComment :: NameRef -> CoreExpr -> KernelM Id

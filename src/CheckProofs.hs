@@ -30,6 +30,7 @@ import GHC.Settings.Config (cProjectVersion)
 import GHC.Core
 import GHC.Core.Map.Type (deBruijnize)
 import GHC.Core.Predicate ( isDictId )
+import GHC.Core.Class ( Class, classMethods, classSCSelIds, classTyCon, classTyVars )
 import GHC.Plugins hiding (L, getModule)
 import Control.Monad.IO.Class (MonadIO)
 
@@ -47,10 +48,10 @@ import Control.Monad.State.Lazy ( StateT, runStateT, gets, modify )
 import Control.Monad.Except ( ExceptT, runExceptT, MonadError(..) )
 import Control.Exception (SomeException)
 import Control.Monad (filterM, guard, unless)
-import Data.Maybe (mapMaybe, maybeToList)
+import Data.Maybe (mapMaybe, maybeToList, listToMaybe, fromMaybe, isJust, isNothing)
 import Data.Generics.Uniplate.Data (universe)
 import Data.Functor ((<&>))
-import Data.List (find, isPrefixOf, nubBy, unsnoc, partition)
+import Data.List (find, isPrefixOf, nubBy, unsnoc, partition, elemIndex)
 import Data.Bifunctor (first)
 import Data.Function (on)
 import Unsafe.Coerce (unsafeCoerce)
@@ -60,18 +61,20 @@ import Kernel
     , alphaEq, postThm, prettyExpr
     , KernelST(..), KernelM
     , getStrById, inlineLets, FuncDef
-    , kernelBeta
+    , kernelBeta, kernelEvidence
     , caseSplitLeaves, substVars
     , Ctx(..), plugCtx, mapCtxExprs, congrThm
     , Pf(..), kernelStep
     , InductionPlan, Hyp, hypLhs, ipVar, ipBranchIhs, ipOthers
     , CaseProposal(..), IndCase, icCase, icBranchIhs, caseHyp
     , indPlan, indThm, pushHyps, popHyps
+    , LawDef, lawId, lawClass, dictClassArgs, defaultMethodOf
+    , lawGoal, lawOwnBinds, dischargeLaw, undischargedLaws
     )
-import qualified Kernel (transThm, madePostulate, casesThm)
+import qualified Kernel (transThm, madePostulate, casesThm, symThm, madeLaw)
 import AstInfo
 import Log ( LogNode(..), renderLog )
-import PrettyString (prettyString, prettyStringReport)
+import PrettyString (prettyString, prettyStringReport, prettyType)
 import Tactic (Tactic)
 import SortDecls ( sorteDeclConvrs )
 
@@ -243,7 +246,23 @@ data CheckerST = CheckerST {
   -- | Tactics of the proof module, keyed by the pretty print of their
   -- annotation expression. Left is a load error, reported when the
   -- tactic is applied. Filled by 'resolveTactics'.
-  st_tactics      :: [(String, Either String Tactic)]
+  st_tactics      :: [(String, Either String Tactic)],
+
+  -- | The default methods stating a law of their class, among the
+  -- declarations of 'st_declconvrs'.
+  st_lawdecls     :: [Id],
+
+  -- | The report entry of every law, by its default method.
+  st_lawreports   :: [(Id, DeclReport)],
+
+  -- | The proofs of laws for instances: the binding carrying the proof
+  -- chain, the dictionary of the instance and the law.
+  st_lawimpls     :: [(Id, Id, LawDef)],
+
+  -- | The instance laws a proof chain was looked for for: the
+  -- dictionary of the instance and the method of the law. An open law
+  -- beyond these has no chain that would report it.
+  st_lawtried     :: [(Id, Id)]
 }
 
 -- | Checker monad.
@@ -321,16 +340,25 @@ getState hscEnv core_binds dep_binds base_binds = CheckerST {
     st_hscenv    = hscEnv,
     ks_log       = [],
     ks_frames    = [],
-    st_hyps      = []
+    st_hyps      = [],
+    st_laws      = [],
+    st_lawinsts  = []
   },
   st_declconvrs   = sortedDeclConvrs,
   st_cnvrs_count  = 0,
   st_declconvr_id = Nothing,
-  st_tactics      = []
+  st_tactics      = [],
+  st_lawdecls     = lawDecls,
+  st_lawreports   = [],
+  st_lawimpls     = [],
+  st_lawtried     = []
   -- TODO. maybe add st_counter = CheckerCounter{}
 }
   where
   binds    = map (fmap inlineLets) $ flattenBinds (concat dep_binds ++ core_binds)
+  -- a default method carrying a chain states a law of its class
+  lawDecls = [ f_id | (f_id, body) <- binds
+              , isJust (defaultMethodOf f_id (fst (collectBinders body))) ]
   sortedDeclConvrs = case sorteDeclConvrs $ concatMap collectConvrs binds of
     Left cyrcles -> error $ "Error. Cyrcle dependencies were found.\n" ++ showSDocUnsafe (ppr cyrcles)
     Right sdc    -> sdc
@@ -501,8 +529,8 @@ collectConvrs (f_id, f_body) = case convs of
                     , sp_lhs = f (sp_lhs sp), sp_rhs = f (sp_rhs sp)
                     , sp_branches = map (map (inConv f)) (sp_branches sp) }
   toLine e = case collectArgs e of
-    (Var v, _ : line : ann : _)
-      | getStrById v == "--." -> (fst (stripTrailingAnn line), Just ann)
+    (Var v, _ : ln : ann : _)
+      | getStrById v == "--." -> (fst (stripTrailingAnn ln), Just ann)
     _ -> stripTrailingAnn e
   -- @--.@ is infixl 9 and @===@ is infixl 0, so on the final line of a
   -- chain a trailing @line --. T@ wraps not the line but the last
@@ -627,25 +655,76 @@ newDeclCnvrs decl_id = modify (\st -> st { st_cnvrs_count = 0, st_declconvr_id =
 ------ Analyze
 -- | Main analyzing entry function. Returns the report printed by
 -- 'checkProofs' and the kernel-built theorem of every proved decl.
+--
+-- The laws of the classes come first ('registerLaws'): nothing proves
+-- them there, but every proof that follows may use them. The other
+-- declarations are then checked in dependency order, a method proving a
+-- law for an instance together with the law it is to establish
+-- ('analyzeDeclCnvrs'); the instances that still leave a law open are
+-- reported last ('lawGaps').
 analyzeModuleSt :: CheckerST -> IO (String, [(Id, Theorem)])
 analyzeModuleSt checkerST =
 
   do
-    result <- mapPassStM runChecker (st_declconvrs checkerST) checkerST
-    return ( prettyStringReport (toReport result)
-           , [ (rid, thm) | (Right (rid, thms), _) <- result, thm <- thms ] )
+    (_, st1) <- runIn registerLaws checkerST
+    let proofs = [ dc | dc@(d, _) <- st_declconvrs st1, d `notElem` st_lawdecls st1 ]
+    result <- mapPassStM runChecker proofs st1
+    let stN     = if null result then st1 else snd (last result)
+        entries = [ (decl_id, res, st) | ((decl_id, res, st), _) <- result ]
+    (gaps, _)   <- runIn lawGaps stN
+    (report, _) <- runIn (mapM (entryOf entries) (st_declconvrs st1)) stN
+    return ( prettyStringReport (report ++ gaps)
+           , [ (rid, thm) | (_, Right (rid, thms), _) <- entries, thm <- thms ] )
 
   where
-    runChecker x = runStateT (runExceptT (analyzeDeclCnvrs x))
-    -- one entry per processed declaration, in processing (dependency)
-    -- order; the state records which declaration the result is about
-    toReport = map toEntry
-    toEntry (res, st) = DeclReport
-      { dr_name  = decl_id,
-        dr_args  = declArgs (st_funcdefs (st_kernel st)) decl_id,
-        dr_forms = either (const attempt) (map thmForm . snd) res,
-        dr_error = either (Just . withLog) (const Nothing) res
-      }
+    runChecker :: DeclConversions -> CheckerST
+               -> IO ((Id, Either String (Id, [Theorem]), CheckerST), CheckerST)
+    runChecker dc@(decl_id, _) s =
+      do
+        (res, st1) <- runStateT (runExceptT (analyzeDeclCnvrs dc)) s
+        -- a failed declaration leaves no proved rule or discharged law
+        -- behind; its log is kept for the report
+        let keepLog ks = ks { st_postldefs = st_postldefs (st_kernel s)
+                            , st_lawinsts = st_lawinsts (st_kernel s) }
+            st2 = case res of
+              Right _ -> st1
+              Left _  -> st1 { st_kernel = keepLog (st_kernel st1) }
+        return ((decl_id, res, st2), st2)
+
+    -- one entry per checked declaration, in the order they were
+    -- checked: the law's own entry, or the proof's
+    entryOf :: [(Id, Either String (Id, [Theorem]), CheckerST)]
+            -> DeclConversions -> CheckerM DeclReport
+    entryOf entries dc@(decl_id, _) = do
+      lawdecls <- gets st_lawdecls
+      if decl_id `elem` lawdecls
+        then do
+          reports <- gets st_lawreports
+          return $ fromMaybe (error "Internal error. Law without a report entry.") (lookup decl_id reports)
+        else case [ (res, st) | (d, res, st) <- entries, d == decl_id ] of
+          [(res, st)] -> toEntry dc res st
+          _           -> error "Internal error. Declaration without a result."
+
+    -- a method proving a law for an instance is reported as that law
+    -- for the instance: the title names the law and the instance, the
+    -- forms are what the law asks for there
+    toEntry (decl_id, cnvrs) res st = do
+      impls     <- gets st_lawimpls
+      funcdefs  <- gets (st_funcdefs . st_kernel)
+      let proofs = [ (dfun, law) | (impl, dfun, law) <- impls, impl == decl_id ]
+      goals     <- sequence [ goalForm law dfun | (dfun, law) <- proofs ]
+      return DeclReport
+        { dr_name  = decl_id,
+          dr_args  = declArgs funcdefs decl_id,
+          dr_forms = case (res, goals) of
+            (Right _, [Just g]) -> [g]
+            _                   -> either (const endpoints) (map thmForm . snd) res,
+          dr_owner = listToMaybe
+            [ lawLabel law ++ " [" ++ instanceHead dfun ++ "] :: " ++ prettyType (idType decl_id)
+            | (dfun, law) <- proofs ],
+          dr_law   = False,
+          dr_error = either (Just . withLog) (const Nothing) res
+        }
       where
         -- the declaration's log subtree is reported only on failure:
         -- the whole trail with dumps and the !! death markers
@@ -655,24 +734,45 @@ analyzeModuleSt checkerST =
         thmForm thm = (thmLeft thm, thmRight thm)
         -- a failed chain has no theorems: show the endpoints it
         -- attempted, from the first conversion to the last
-        attempt = [(cn_lhs (head cnvrs), cn_rhs (last cnvrs))]
-        decl_id = case st_declconvr_id st of
-          Just d  -> d
-          Nothing -> error "Have report entry but no st_declconvr_id"
-        cnvrs = case find ((== decl_id) . fst) (st_declconvrs st) of
-          Just (_, cs) -> cs
-          Nothing      -> error "Have report entry but no st_declconvrs"
+        endpoints = case (cnvrs, unsnoc cnvrs) of
+          (c : _, Just (_, last_conv)) -> [(cn_lhs c, cn_rhs last_conv)]
+          _                             -> []
 
     analyzeDeclCnvrs :: DeclConversions -> CheckerM (Id, [Theorem])
     analyzeDeclCnvrs (decl_id, cnvrs) =
       withScopeC ("decl " ++ prettyString decl_id ++
                   " (" ++ show (length cnvrs) ++ " conversions)") $
-      do
-        newDeclCnvrs decl_id
-        transitions <- mapM analyzeConversion cnvrs
-        thms        <- chainThms transitions
-        mapM_ (madePostulate decl_id) thms
-        return (decl_id, thms)
+        do
+          newDeclCnvrs decl_id
+          proofs <- lawProofsOf decl_id
+          -- the chains are this law's attempt at the instance, whatever
+          -- they establish: a failure below reports it, once, here
+          mapM_ (\(dfun, law) -> modify (\st ->
+                   st { st_lawtried = (dfun, lawId law) : st_lawtried st })) proofs
+          transitions <- mapM analyzeConversion cnvrs
+          thms        <- chainThms transitions
+          if null proofs
+            then do
+              mapM_ (madePostulate decl_id) thms
+              return (decl_id, thms)
+            else do
+              -- the proved law (one theorem over the whole definition)
+              -- is the rule at the instance, not its separate clauses
+              proved <- mapM (proveLaw decl_id thms) proofs
+              mapM_ (madePostulate decl_id) proved
+              return (decl_id, proved)
+
+    -- The chains of a method proving a law for an instance must add up
+    -- to the law for that instance.
+    proveLaw decl_id thms (dfun, law) =
+      withScopeC ("law " ++ prettyString (lawId law) ++ " for " ++ instanceHead dfun) $
+        do
+          funcdefs <- gets (st_funcdefs . st_kernel)
+          body     <- maybe (throwError "Internal error. No body for the proof of a law.") return
+                         (lookup decl_id funcdefs)
+          thm      <- instanceLawThm law dfun body thms
+          zoomKernel (dischargeLaw law dfun decl_id thm)
+          return thm
 
     -- A decl defined by pattern matching desugars to several
     -- disconnected chains (one per equation clause); fold each into
@@ -685,6 +785,270 @@ analyzeModuleSt checkerST =
         go acc (u:us)
           | alphaEq (thmRight acc) (thmLeft u) = transThm acc u >>= \acc' -> go acc' us
           | otherwise                           = (acc :) <$> go u us
+
+---- LAWS OF TYPE CLASSES
+-- A law of a class is stated by the default definition of one of its
+-- methods: the chain of the default says what every instance has to
+-- prove. Nothing proves it there; what makes it hold is that every
+-- instance of the class defines that method with a chain of its own,
+-- from the law's left-hand side to its right-hand side.
+
+-- | Run a checker action on a state: its result and the final state.
+runIn :: CheckerM a -> CheckerST -> IO (a, CheckerST)
+runIn act st =
+  do
+    (r, st') <- runStateT (runExceptT act) st
+    either (error . ("Internal error. " ++)) (\a -> return (a, st')) r
+
+-- | The action's result, or its error: for attempts whose failure is
+-- reported, not propagated.
+outcome :: CheckerM a -> CheckerM (Either String a)
+outcome act = (Right <$> act) `catchError` (return . Left)
+
+-- | Read the laws of the program's classes and find the proofs of their
+-- instances, before any declaration is checked: a law must be at hand
+-- to every proof that follows, whichever declaration states it.
+registerLaws :: CheckerM ()
+registerLaws = do
+    decls <- gets st_declconvrs
+    laws  <- gets st_lawdecls
+    mapM_ registerLaw [ dc | dc@(d, _) <- decls, d `elem` laws ]
+    impls <- lawImplementations
+    modify (\st -> st { st_lawimpls = impls })
+  where
+    registerLaw (decl_id, cnvrs) = do
+      funcdefs <- gets (st_funcdefs . st_kernel)
+      let body   = fromMaybe (error "Internal error. Law without a body.") (lookup decl_id funcdefs)
+          method = fromMaybe (error "Internal error. Law that is not a default method.")
+                             (defaultMethodOf decl_id (fst (collectBinders body)))
+          (lhs, rhs) = case (cnvrs, unsnoc cnvrs) of
+            (c : _, Just (_, last_conv)) -> (cn_lhs c, cn_rhs last_conv)
+            _ -> error "Internal error. Law without conversions."
+      res <- outcome $ withScopeC ("law " ++ prettyString method ++
+                                   " (" ++ show (length cnvrs) ++ " conversions)") $
+        do
+          newDeclCnvrs decl_id
+          case cnvrs of
+            [cnv] | isNothing (cn_split cnv) ->
+              zoomKernel (Kernel.madeLaw decl_id (postThm lhs rhs))
+            _ -> throwError "A law is stated as one equation, without case splits."
+      -- the failed attempt's log: the scope just closed is the top node
+      trail <- case res of
+        Right _ -> return ""
+        Left _  -> do
+          nodes <- gets (ks_log . st_kernel)
+          return $ case nodes of
+            (node:_) -> "\n" ++ renderLog [node]
+            []       -> ""
+      modify (\st -> st { st_lawreports =
+        (decl_id, DeclReport
+          { dr_name  = method
+          , dr_args  = declArgs funcdefs decl_id
+          , dr_forms = [(lhs, rhs)]
+          , dr_owner = Nothing
+          , dr_law   = True
+          , dr_error = either (\e -> Just (e ++ trail)) (const Nothing) res })
+          : st_lawreports st })
+
+-- | The proofs of laws for instances: for every instance dictionary of
+-- a class with laws, the binding the dictionary holds for the method the
+-- law is stated by. A field that is no named binding has no chain to
+-- check; 'lawGaps' reports it.
+lawImplementations :: CheckerM [(Id, Id, LawDef)]
+lawImplementations = do
+    funcdefs <- gets (st_funcdefs . st_kernel)
+    laws     <- gets (st_laws . st_kernel)
+    return [ (impl, dfun, law)
+           | (dfun, body) <- funcdefs, isDFunId dfun
+           , Just (cls, _) <- [dictClassArgs (dropForAlls (idType dfun))]
+           , law <- laws, lawClass law == cls
+           , Just k <- [elemIndex (lawId law) (classMethods cls)]
+           , Just fields <- [dictMethodFields cls (snd (collectBinders body))]
+           , Just impl <- [fieldFunction (fields !! k)] ]
+
+-- | What the definition of an instance dictionary holds for the methods
+-- of its class, in the class's order: the fields of the dictionary
+-- constructor after the superclasses, or the method itself when the
+-- dictionary is one (a class with a single method and no superclass,
+-- whose instances are their method).
+dictMethodFields :: Class -> CoreExpr -> Maybe [CoreExpr]
+dictMethodFields cls inner =
+  case collectArgs (castFree inner) of
+    (Var f, args)
+      | Just dc <- isDataConId_maybe f, dataConTyCon dc == classTyCon cls ->
+          let fields = drop (length (classTyVars cls)) args
+              n_sc   = length (classSCSelIds cls)
+          in if length fields == n_sc + length (classMethods cls)
+               then Just (drop n_sc fields)
+               else Nothing
+    _ | null (classSCSelIds cls), [_] <- classMethods cls -> Just [inner]
+      | otherwise -> Nothing
+
+castFree :: CoreExpr -> CoreExpr
+castFree (Cast e _) = castFree e
+castFree e = e
+
+-- | The binding a dictionary field is defined by, if it is one: casts
+-- are transparent, and so are a let and the applications the field may
+-- still carry — the method applied to its type variables, to the
+-- dictionaries of the instance's context.
+fieldFunction :: CoreExpr -> Maybe Id
+fieldFunction (Cast x _)             = fieldFunction x
+fieldFunction (Let (NonRec b rhs) x) = fieldFunction (substVars [(b, rhs)] x)
+fieldFunction (App (Lam b body) arg) = fieldFunction (substVars [(b, arg)] body)
+fieldFunction (App f _)              = fieldFunction f
+fieldFunction (Var v)                = Just v
+fieldFunction _                      = Nothing
+
+-- | The instance laws a declaration is the proof of.
+lawProofsOf :: Id -> CheckerM [(Id, LawDef)]
+lawProofsOf decl_id = do
+    impls <- gets st_lawimpls
+    return [ (dfun, law) | (impl, dfun, law) <- impls, impl == decl_id ]
+
+-- | The theorem of a law for an instance from the proof chains of the
+-- method stating it: one chain, or one per clause of a proof by pattern
+-- matching, each under its pattern; they must run from the law's
+-- left-hand side to its right-hand side. The law is stated with the
+-- class operations of the instance's dictionary, the proof's lines name
+-- the components the instance was built from, so each end of a chain is
+-- brought to the law's by the resolution of the evidence
+-- ('Kernel.kernelEvidence').
+instanceLawThm :: LawDef -> Id -> CoreExpr -> [Theorem] -> CheckerM Theorem
+instanceLawThm law dfun body thms =
+  do
+    let (binders, inner) = collectBinders body
+        (js, tree)       = stripLets inner
+    (goalL, goalR, extra) <- zoomKernel (lawGoal law dfun binders)
+    case (tree, thms) of
+      (Case (Var v) _ _ _, _)
+        | v `elem` binders, null extra ->
+            do
+              leaves <- either throwError return (caseSplitLeaves js tree)
+              unless (not (null thms) && length leaves == length thms) $
+                throwError $
+                  "The method is defined by " ++ show (length leaves) ++ " clauses, " ++
+                  show (length thms) ++ " of which carry a proof chain."
+              brs <- sequence
+                [ bridged (substVars sub goalL) (substVars sub goalR) thm
+                | ((sub, _), thm) <- zip leaves thms ]
+              casesThm js tree goalL goalR brs
+      (_, [thm]) ->
+        do
+          -- a proof stated as an equation of functions is applied to
+          -- the law's arguments it leaves out
+          let thm' = foldr (\v t -> congrThm (CAppF Hole (Var v)) t) thm extra
+          bridged goalL goalR thm'
+      (_, []) -> throwError "Internal error. The proof of a law has no chains."
+      _       -> throwError $
+        "The proof is made of disconnected chains: state the law as one chain, or by clauses."
+
+-- | The goal from the proof chain @thm@, which states its first and its
+-- last line: each end is equal to the goal's by the resolution of the
+-- dictionary evidence.
+bridged :: CoreExpr -> CoreExpr -> Theorem -> CheckerM Theorem
+bridged goalL goalR thm =
+  do
+    tl <- end goalL (thmLeft thm)
+    tr <- Kernel.symThm <$> end goalR (thmRight thm)
+    t1 <- transThm tl thm
+    transThm t1 tr
+  where
+    end goal edge = do
+      r <- outcome (zoomKernel (kernelEvidence goal edge))
+      case r of
+        Right t -> return t
+        Left _  -> throwError $
+          "The proof proves other endpoints than the law for this instance." ++
+          "\n  expected: " ++ prettyExpr goalL ++ "\n       ==: " ++ prettyExpr goalR ++
+          "\n  proved:   " ++ prettyExpr (thmLeft thm) ++ "\n       ==: " ++ prettyExpr (thmRight thm) ++ "\n"
+
+-- | The law as the instance with dictionary @dfun@ has to prove it, if
+-- the instance and the law's arguments line up.
+goalForm :: LawDef -> Id -> CheckerM (Maybe (CoreExpr, CoreExpr))
+goalForm law dfun =
+  do
+    funcdefs <- gets (st_funcdefs . st_kernel)
+    case lookup dfun funcdefs of
+      Nothing   -> return Nothing
+      Just body ->
+        do
+          let binders = fst (collectBinders body) ++ lawOwnBinds law
+          r <- outcome (zoomKernel (lawGoal law dfun binders))
+          return $ either (const Nothing) (\(l, r', _) -> Just (l, r')) r
+
+-- | The instances that leave a law open and carry no chain that could
+-- have proved it (those that do are reported by their chain): one entry
+-- each, with what the instance was to prove and why it does not.
+lawGaps :: CheckerM [DeclReport]
+lawGaps = do
+    open  <- zoomKernel undischargedLaws
+    tried <- gets st_lawtried
+    sequence [ gapOf dfun law | (dfun, law) <- open, (dfun, lawId law) `notElem` tried ]
+  where
+    gapOf dfun law = do
+      funcdefs <- gets (st_funcdefs . st_kernel)
+      field    <- lawField law dfun
+      goal     <- goalForm law dfun
+      let why = case lookup dfun funcdefs of
+            Nothing -> "the instance is defined in another module, where its proof is out of the checker's reach."
+            Just _  -> case field >>= fieldFunction of
+              Just f
+                | isDefaultOf (lawId law) funcdefs f ->
+                    "it uses the class default of `" ++ prettyString (lawId law) ++
+                    "`, which only states the law."
+                | otherwise ->
+                    "its definition `" ++ prettyString f ++ "` carries no proof chain."
+              Nothing -> "its definition carries no proof chain."
+      return DeclReport
+        { dr_name  = lawId law
+        , dr_args  = []
+        , dr_forms = maybeToList goal
+        , dr_owner = Just (lawLabel law ++ " [" ++ instanceHead dfun ++ "]")
+        , dr_law   = False
+        , dr_error = Just ("The instance does not prove the law: " ++ why)
+        }
+
+-- | What the definition of the instance with dictionary @dfun@ holds for
+-- the method the law is stated by.
+lawField :: LawDef -> Id -> CheckerM (Maybe CoreExpr)
+lawField law dfun = do
+    funcdefs <- gets (st_funcdefs . st_kernel)
+    return $ do
+      body <- lookup dfun funcdefs
+      (cls, _) <- dictClassArgs (dropForAlls (idType dfun))
+      k <- elemIndex (lawId law) (classMethods cls)
+      fields <- dictMethodFields cls (snd (collectBinders body))
+      return (fields !! k)
+
+-- | Is the binding the class default of the method? An empty instance
+-- gets a generated method binding that applies the default to its
+-- dictionary.
+isDefaultOf :: Id -> [FuncDef] -> Id -> Bool
+isDefaultOf method funcdefs f =
+  maybe False check (lookup f funcdefs)
+  where
+    check body =
+      let (binds, inner) = collectBinders body
+      in defaultMethodOf f binds == Just method
+         || case collectArgs (castFree inner) of
+              (Var v, _) -> isDefaultBinding v
+              _          -> False
+    isDefaultBinding v =
+      occNameString (getOccName v) == "$dm" ++ occNameString (getOccName method)
+      || maybe False (\body ->
+           defaultMethodOf v (fst (collectBinders body)) == Just method)
+         (lookup v funcdefs)
+
+-- | The instance a dictionary is of: its class applied to its types.
+instanceHead :: Id -> String
+instanceHead dfun = prettyType (idType dfun)
+
+-- | A law written for the reader: the method stating it, applied to the
+-- value arguments of its statement.
+lawLabel :: LawDef -> String
+lawLabel law =
+  unwords (map prettyString (lawId law : filter (not . isTyVar) (lawOwnBinds law)))
 
 
 ---- ANALYZE SINGLE CONVERSION

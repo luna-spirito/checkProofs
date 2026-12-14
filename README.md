@@ -61,6 +61,24 @@ gets its hypothesis from a `case` on it inside the branch, at the position of
 the field; the branches of that nested `case` prove the same goal for the
 nested type. See [examples/ProofsInduction.hs](examples/ProofsInduction.hs).
 
+### Instance laws
+
+State a law as the default definition of a class method, written as a
+single `===` chain:
+
+```haskell
+class Functor f => FunctorL f where
+  functorId :: f a -> f a
+  functorId xs = fmap id xs === xs
+```
+
+Every instance of the class must define the method with a proof chain
+from the law's left-hand side to its right-hand side. In polymorphic
+code, `T.law 'functorId` rewrites by the law, and `T.extLaw 'functorId`
+also applies it to the bare function. See
+[examples/ProofsLaws.hs](examples/ProofsLaws.hs) and
+[examples/ProofsLawsFailure.hs](examples/ProofsLawsFailure.hs).
+
 ### Unfolding external definitions
 
 By default the checker only unfolds definitions from the checked module and
