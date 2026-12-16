@@ -162,3 +162,19 @@ roseId r =
         === Rose (id x) rs                               --. T.def 'id
         === Rose x rs
  === r
+
+idMapId :: [a] -> [a]
+idMapId xs =
+      id (map id xs)           --. T.def 'id
+  === map id xs
+  === case xs of
+          [] ->
+                map id []      --. T.def 'map
+            === []
+          x:xs ->
+                map id (x:xs)  --. T.def 'map
+            === id x:map id xs --. T.def 'id
+            === x:map id xs    --. T.rec
+            === x:xs
+  === xs                       --. T.reversed (T.def 'id)
+  === id xs

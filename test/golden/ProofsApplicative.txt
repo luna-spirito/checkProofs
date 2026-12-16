@@ -42,12 +42,12 @@ lemma_JJ2J f x :: (a -> b) -> a -> Maybe b
 ap2LawMaybe g x :: (a -> b) -> a -> Maybe b
     (<*>) (pure g) (pure x)
     ==> pure (g x)
-ap3LawMaybe ds_d1etE x :: Maybe (a -> b) -> a -> Maybe b
+ap3LawMaybe ds_d# x :: Maybe (a -> b) -> a -> Maybe b
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) Nothing
     ==> (<*>) Nothing (pure x)
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Just f)
     ==> (<*>) (Just f) (pure x)
-ap4LawMaybe ds_d1etP gs zs :: Maybe (b -> c) -> Maybe (a -> b) -> Maybe a -> Maybe c
+ap4LawMaybe ds_d# gs zs :: Maybe (b -> c) -> Maybe (a -> b) -> Maybe a -> Maybe c
     (<*>) ((<*>) ((<*>) (pure (.)) Nothing) gs) zs
     ==> (<*>) Nothing ((<*>) gs zs)
     (<*>) ((<*>) ((<*>) (pure (.)) (Just f)) (Just g)) (Just z)
@@ -64,12 +64,12 @@ lemma_JJ2J_eth f x :: (a -> b) -> a -> Either e b
 ap2LawEither g x :: (a -> b) -> a -> Either e b
     (<*>) (pure g) (pure x)
     ==> pure (g x)
-ap3LawEither ds_d1esE x :: Either e (a -> b) -> a -> Either e b
+ap3LawEither ds_d# x :: Either e (a -> b) -> a -> Either e b
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Left e)
     ==> (<*>) (Left e) (pure x)
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Right f)
     ==> (<*>) (Right f) (pure x)
-ap4LawEither ds_d1esU gs zs :: Either e (b -> c) -> Either e (a -> b) -> Either e a -> Either e c
+ap4LawEither ds_d# gs zs :: Either e (b -> c) -> Either e (a -> b) -> Either e a -> Either e c
     (<*>) ((<*>) ((<*>) (pure (.)) (Left e)) gs) zs
     ==> (<*>) (Left e) ((<*>) gs zs)
     (<*>) ((<*>) ((<*>) (pure (.)) (Right f)) (Right g)) (Right z)
@@ -86,19 +86,19 @@ app3LawArrow g a :: (a -> b) -> a -> e -> b
 app4LawArrow h g u :: (e -> b -> c) -> (e -> a -> b) -> (e -> a) -> e -> c
     (<*>) ((<*>) ((<*>) (pure (.)) h) g) u
     ==> (<*>) h ((<*>) g u)
-app0LawCmps g ds_d1euH :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
-    (<*>) (pure g) ds_d1euH
-    ==> fmap g ds_d1euH
-app2LawCmps ds_d1euY a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
-    (<*>) ds_d1euY (pure a)
-    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_d1euY
+app0LawCmps g ds_d# :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
+    (<*>) (pure g) ds_d#
+    ==> fmap g ds_d#
+app2LawCmps ds_d# a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
+    (<*>) ds_d# (pure a)
+    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_d#
 app3LawCmps g a :: (Applicative f, Applicative g) => (a -> b) -> a -> Cmps f g b
     (<*>) (pure g) (pure a)
     ==> pure (g a)
 lemma0 hs gs as :: Applicative f => f (b -> c) -> f (a -> b) -> f a -> f c
     (.) ((.) (<*>)) ((.) (<*>) ((<*>) (pure (.)))) hs gs as
     ==> (.) (\ v_B2 -> ($) v_B2 (<*>)) ((.) (.) ((.) (.) (<*>))) hs gs as
-app4LawCmps ds_d1evA ds_d1evB ds_d1evC :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
-    (<*>) ((<*>) ((<*>) (pure (.)) ds_d1evA) ds_d1evB) ds_d1evC
-    ==> (<*>) ds_d1evA ((<*>) ds_d1evB ds_d1evC)
+app4LawCmps ds_d# ds_d# ds_d# :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
+    (<*>) ((<*>) ((<*>) (pure (.)) ds_d#) ds_d#) ds_d#
+    ==> (<*>) ds_d# ((<*>) ds_d# ds_d#)
 proved: 31, failed: 0

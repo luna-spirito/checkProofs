@@ -16,18 +16,18 @@ badLaw xs :: BadLaw f => f a -> f a (law)
               └─ madeLaw
                  └─ !! Law `badLaw` of class BadLaw does not use the class dictionary, so it is not a property of its instances.
 worseLaw xs :: WorseLaw f => f a -> () -> f a (law)
-    \ ds_daQS -> case ds_daQS of { () -> fmap id xs }
-    ==> \ ds_daQT -> case ds_daQT of { () -> xs }
+    \ ds_d# -> case ds_d# of { () -> fmap id xs }
+    ==> \ ds_d# -> case ds_d# of { () -> xs }
     error: Law `worseLaw` must state an equation between applications of a function.
-             \ ds_daQS -> case ds_daQS of { () -> fmap id xs }
+             \ ds_d# -> case ds_d# of { () -> fmap id xs }
              ==
-             \ ds_daQT -> case ds_daQT of { () -> xs }
+             \ ds_d# -> case ds_d# of { () -> xs }
 
            └─ law worseLaw (1 conversions)
               ├─ !! Law `worseLaw` must state an equation between applications of a function.
               └─ madeLaw
                  └─ !! Law `worseLaw` must state an equation between applications of a function.
-splitLaw ds_daQX :: SplitLaw f => Maybe (f a) -> Maybe (f a) (law)
+splitLaw ds_d# :: SplitLaw f => Maybe (f a) -> Maybe (f a) (law)
     Nothing
     ==> Just xs
     error: A law is stated as one equation, without case splits.
@@ -133,9 +133,9 @@ functorId xs [FunctorL Maybe2] :: Maybe2 a -> Maybe2 a
               │  ├─ !! The method is defined by 2 clauses, 1 of which carry a proof chain.
               │  └─ lawGoal
               │     ├─ Law `functorId` for $fFunctorLMaybe2:
-              │     │    fmap id ds_daRj
+              │     │    fmap id ds_d#
               │     │    ==
-              │     │    ds_daRj
+              │     │    ds_d#
               │     └─ Try simplifyOptFunc n=0
               └─ conv 1/1: inst
                  └─ inst 'fmap
@@ -211,8 +211,8 @@ boxId xs [BoxL BoxLoop] :: BoxLoop a -> BoxLoop a
                          cntr_expr: xs
                               expr: boxMap id xs
 boxId xs [BoxL BoxA] :: BoxA a -> BoxA a
-    boxMap id ds_daRb
-    ==> ds_daRb
+    boxMap id ds_d#
+    ==> ds_d#
     error: conversion 2/2 of '$cboxId' (law) failed:
            The law `boxId` is not proved for the instance `$fBoxLBoxB`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
            Declare the instances it uses the laws of, with their proofs, first.
@@ -228,12 +228,12 @@ boxId xs [BoxL BoxA] :: BoxA a -> BoxA a
               │     │  └─ Rule fired:["boxId"]
               │     ├─ firstDiff result:
               │     │  cntr_expr:
-              │     │  ds_daRb
+              │     │  ds_d#
               │     │  expr:
-              │     │  boxMap id (ds_daRb)
+              │     │  boxMap id (ds_d#)
               │     └─ Get diff:
-              │          cntr_expr: ds_daRb
-              │               expr: boxMap id (ds_daRb)
+              │          cntr_expr: ds_d#
+              │               expr: boxMap id (ds_d#)
               └─ conv 1/2: inst
                  └─ inst 'boxMap
                     ├─ Compare result: True
@@ -247,15 +247,15 @@ boxId xs [BoxL BoxA] :: BoxA a -> BoxA a
                     │  └─ Try simplifyOptFunc n=0
                     ├─ firstDiff result:
                     │  cntr_expr:
-                    │  boxMap id (ds_daRb)
+                    │  boxMap id (ds_d#)
                     │  expr:
-                    │  boxMap id ds_daRb
+                    │  boxMap id ds_d#
                     └─ Get diff:
                          cntr_expr: boxMap
                               expr: boxMap
 boxId xs [BoxL BoxB] :: BoxB a -> BoxB a
-    boxMap id ds_daR5
-    ==> ds_daR5
+    boxMap id ds_d#
+    ==> ds_d#
     error: conversion 2/2 of '$cboxId' (law) failed:
            The law `boxId` is not proved for the instance `$fBoxLBoxA`: the proof of an instance cannot use the law it is to prove, and it cannot use one whose proof is not checked yet.
            Declare the instances it uses the laws of, with their proofs, first.
@@ -271,12 +271,12 @@ boxId xs [BoxL BoxB] :: BoxB a -> BoxB a
               │     │  └─ Rule fired:["boxId"]
               │     ├─ firstDiff result:
               │     │  cntr_expr:
-              │     │  ds_daR5
+              │     │  ds_d#
               │     │  expr:
-              │     │  boxMap id (ds_daR5)
+              │     │  boxMap id (ds_d#)
               │     └─ Get diff:
-              │          cntr_expr: ds_daR5
-              │               expr: boxMap id (ds_daR5)
+              │          cntr_expr: ds_d#
+              │               expr: boxMap id (ds_d#)
               └─ conv 1/2: inst
                  └─ inst 'boxMap
                     ├─ Compare result: True
@@ -290,9 +290,9 @@ boxId xs [BoxL BoxB] :: BoxB a -> BoxB a
                     │  └─ Try simplifyOptFunc n=0
                     ├─ firstDiff result:
                     │  cntr_expr:
-                    │  boxMap id (ds_daR5)
+                    │  boxMap id (ds_d#)
                     │  expr:
-                    │  boxMap id ds_daR5
+                    │  boxMap id ds_d#
                     └─ Get diff:
                          cntr_expr: boxMap
                               expr: boxMap

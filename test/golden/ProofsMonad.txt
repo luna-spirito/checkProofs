@@ -63,12 +63,12 @@ mjfr3 x3s :: Monad m => m (m (m a)) -> m a
 monad1LawMaybe a k :: a -> (a -> Maybe b) -> Maybe b
     (>>=) (return a) k
     ==> k a
-monad2LawMaybe ds_d1NVI :: Maybe a -> Maybe a
+monad2LawMaybe ds_d# :: Maybe a -> Maybe a
     (>>=) Nothing return
     ==> Nothing
     (>>=) (Just a) return
     ==> Just a
-monad3LawMaybe ds_d1NVF k k' :: Maybe a -> (a -> Maybe b) -> (b -> Maybe c) -> Maybe c
+monad3LawMaybe ds_d# k k' :: Maybe a -> (a -> Maybe b) -> (b -> Maybe c) -> Maybe c
     (>>=) Nothing (\ x -> (>>=) (k x) k')
     ==> (>>=) ((>>=) Nothing k) k'
     (>>=) (Just a) (\ x -> (>>=) (k x) k')

@@ -27,4 +27,7 @@ pairId p q :: [a] -> [b] -> ([a], [b])
 roseId r :: Rose a -> Rose a
     mapRose id r
     ==> r
-proved: 9, failed: 0
+idMapId xs :: [a] -> [a]
+    id (map id xs)
+    ==> id xs
+proved: 10, failed: 0

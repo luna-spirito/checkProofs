@@ -54,7 +54,7 @@ ap2LawMaybe g x :: (a -> b) -> a -> Maybe b
 isoTriple' :: (a, (b, c)) -> (a, (b, c))
     (.) l2r r2l
     ==> id
-ap3LawMaybe ds_d2mCz x :: Maybe (a -> b) -> a -> Maybe b
+ap3LawMaybe ds_d# x :: Maybe (a -> b) -> a -> Maybe b
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) Nothing
     ==> (<*>) Nothing (pure x)
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Just f)
@@ -65,7 +65,7 @@ ml3 as bs cs :: Monoidal f => f a -> f b -> f c -> f ((a, b), c)
 ml3' as bs cs :: Monoidal f => f a -> f b -> f c -> f (a, (b, c))
     (*&*) as ((*&*) bs cs)
     ==> fmap l2r ((*&*) ((*&*) as bs) cs)
-ap4LawMaybe ds_d2mCK gs zs :: Maybe (b -> c) -> Maybe (a -> b) -> Maybe a -> Maybe c
+ap4LawMaybe ds_d# gs zs :: Maybe (b -> c) -> Maybe (a -> b) -> Maybe a -> Maybe c
     (<*>) ((<*>) ((<*>) (pure (.)) Nothing) gs) zs
     ==> (<*>) Nothing ((<*>) gs zs)
     (<*>) ((<*>) ((<*>) (pure (.)) (Just f)) (Just g)) (Just z)
@@ -73,7 +73,7 @@ ap4LawMaybe ds_d2mCK gs zs :: Maybe (b -> c) -> Maybe (a -> b) -> Maybe a -> May
 ml4 g h as bs :: Monoidal f => (a1 -> a2) -> (b1 -> b2) -> f a1 -> f b1 -> f (a2, b2)
     fmap ((***) g h) ((*&*) as bs)
     ==> (*&*) (fmap g as) (fmap h bs)
-mono1LawMaybe ds_d2kbR :: Maybe a -> Maybe a
+mono1LawMaybe ds_d# :: Maybe a -> Maybe a
     fmap snd ((*&*) unit Nothing)
     ==> Nothing
     fmap snd ((*&*) unit (Just x))
@@ -84,7 +84,7 @@ ap0LawEither g v :: (a -> b) -> Either e a -> Either e b
 ap1LawEither v :: Either e a -> Either e a
     (<*>) (pure id) v
     ==> v
-mono2LawMaybe ds_d2kco :: Maybe a -> Maybe a
+mono2LawMaybe ds_d# :: Maybe a -> Maybe a
     fmap fst ((*&*) Nothing unit)
     ==> Nothing
     fmap fst ((*&*) (Just x) unit)
@@ -98,12 +98,12 @@ ap2LawEither g x :: (a -> b) -> a -> Either e b
 mono3LawMaybe as bs cs :: Maybe a -> Maybe b -> Maybe c -> Maybe ((a, b), c)
     fmap r2l ((*&*) as ((*&*) bs cs))
     ==> (*&*) ((*&*) as bs) cs
-ap3LawEither ds_d2mBz x :: Either e (a -> b) -> a -> Either e b
+ap3LawEither ds_d# x :: Either e (a -> b) -> a -> Either e b
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Left e)
     ==> (<*>) (Left e) (pure x)
     (<*>) (pure (\ v_B2 -> ($) v_B2 x)) (Right f)
     ==> (<*>) (Right f) (pure x)
-ap4LawEither ds_d2mBP gs zs :: Either e (b -> c) -> Either e (a -> b) -> Either e a -> Either e c
+ap4LawEither ds_d# gs zs :: Either e (b -> c) -> Either e (a -> b) -> Either e a -> Either e c
     (<*>) ((<*>) ((<*>) (pure (.)) (Left e)) gs) zs
     ==> (<*>) (Left e) ((<*>) gs zs)
     (<*>) ((<*>) ((<*>) (pure (.)) (Right f)) (Right g)) (Right z)
@@ -118,7 +118,7 @@ app2LawArrow g a :: (e -> a -> b) -> a -> e -> b
     (<*>) g (pure a)
     ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) g
 lemmaML2 :: c -> c
-    (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d2kcw ds_d2kcx -> (,) ds_d2kcw ds_d2kcx))
+    (.) fst ((.) (\ v_B2 -> ($) v_B2 ()) (\ ds_d# ds_d# -> (,) ds_d# ds_d#))
     ==> id
 monLaw2 as :: Applicative f => f b -> f b
     fmap fst (pair' as unit')
@@ -129,17 +129,17 @@ app3LawArrow g a :: (a -> b) -> a -> e -> b
 app4LawArrow h g u :: (e -> b -> c) -> (e -> a -> b) -> (e -> a) -> e -> c
     (<*>) ((<*>) ((<*>) (pure (.)) h) g) u
     ==> (<*>) h ((<*>) g u)
-app0LawCmps g ds_d2mDC :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
-    (<*>) (pure g) ds_d2mDC
-    ==> fmap g ds_d2mDC
+app0LawCmps g ds_d# :: (Applicative f, Applicative g) => (a -> b) -> Cmps f g a -> Cmps f g b
+    (<*>) (pure g) ds_d#
+    ==> fmap g ds_d#
 lemmaML3' :: a1 -> a2 -> a3 -> (a1, (a2, a3))
-    (.) (\ v_B2 -> ($) v_B2 (\ ds_d2k8k ds_d2k8l -> (,) ds_d2k8k ds_d2k8l)) ((.) (.) ((.) (.) (\ ds_d2k8m ds_d2k8n -> (,) ds_d2k8m ds_d2k8n)))
+    (.) (\ v_B2 -> ($) v_B2 (\ ds_d# ds_d# -> (,) ds_d# ds_d#)) ((.) (.) ((.) (.) (\ ds_d# ds_d# -> (,) ds_d# ds_d#)))
     ==> genR
-app2LawCmps ds_d2mDT a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
-    (<*>) ds_d2mDT (pure a)
-    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_d2mDT
+app2LawCmps ds_d# a :: (Applicative f, Applicative g) => Cmps f g (a -> b) -> a -> Cmps f g b
+    (<*>) ds_d# (pure a)
+    ==> (<*>) (pure (\ v_B2 -> ($) v_B2 a)) ds_d#
 lemmaML3'' :: a1 -> a2 -> a3 -> ((a1, a2), a3)
-    (.) ((.) (\ ds_d2k8a ds_d2k8b -> (,) ds_d2k8a ds_d2k8b)) (\ ds_d2k8c ds_d2k8d -> (,) ds_d2k8c ds_d2k8d)
+    (.) ((.) (\ ds_d# ds_d# -> (,) ds_d# ds_d#)) (\ ds_d# ds_d# -> (,) ds_d# ds_d#)
     ==> \ x y z -> (,) ((,) x y) z
 lemmaML3''' :: a -> b -> c -> ((a, b), c)
     (.) ((.) ((.) r2l)) genR
@@ -159,9 +159,9 @@ lem0' g :: (a -> b -> c) -> (a, b) -> c
 lemma0 hs gs as :: Applicative f => f (b -> c) -> f (a -> b) -> f a -> f c
     (.) ((.) (<*>)) ((.) (<*>) ((<*>) (pure (.)))) hs gs as
     ==> (.) (\ v_B2 -> ($) v_B2 (<*>)) ((.) (.) ((.) (.) (<*>))) hs gs as
-app4LawCmps ds_d2mEv ds_d2mEw ds_d2mEx :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
-    (<*>) ((<*>) ((<*>) (pure (.)) ds_d2mEv) ds_d2mEw) ds_d2mEx
-    ==> (<*>) ds_d2mEv ((<*>) ds_d2mEw ds_d2mEx)
+app4LawCmps ds_d# ds_d# ds_d# :: (Applicative f, Applicative g) => Cmps f g (b -> c) -> Cmps f g (a -> b) -> Cmps f g a -> Cmps f g c
+    (<*>) ((<*>) ((<*>) (pure (.)) ds_d#) ds_d#) ds_d#
+    ==> (<*>) ds_d# ((<*>) ds_d# ds_d#)
 lem0'' g :: (a -> b) -> (b -> c, a) -> c
     (.) apP ((***) id g)
     ==> uncurry (\ v_B2 -> (.) v_B2 g)
@@ -194,10 +194,10 @@ appLaw3 g a :: Monoidal f => (a -> b) -> a -> f b
     ==> pure' (g a)
 lLemma :: ((b -> c, a -> b), a) -> c
     uncurry (uncurry (.))
-    ==> \ ds_d2kdC -> case ds_d2kdC of { (,) ds_d2kdE a -> case ds_d2kdE of { (,) g h -> g (h a) } }
+    ==> \ ds_d# -> case ds_d# of { (,) ds_d# a -> case ds_d# of { (,) g h -> g (h a) } }
 rLemma :: ((b -> c, a -> b), a) -> c
     (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
-    ==> \ ds_d2ke6 -> case ds_d2ke6 of { (,) ds_d2ke8 a -> case ds_d2ke8 of { (,) g h -> g (h a) } }
+    ==> \ ds_d# -> case ds_d# of { (,) ds_d# a -> case ds_d# of { (,) g h -> g (h a) } }
 lrLemma :: ((b -> c, a -> b), a) -> c
     uncurry (uncurry (.))
     ==> (.) (uncurry (\ v_B2 -> (.) v_B2 apP)) l2r
